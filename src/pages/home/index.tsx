@@ -5,6 +5,7 @@ import { liveQuery } from "dexie";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import noBoardsImage from "@/assets/no-boards.svg";
 import {
   InputGroup,
   InputGroupAddon,
@@ -125,8 +126,13 @@ export default function HomePage() {
           </Button>
         </div>
         {boards !== undefined && boards.length === 0 && (
-          <div className="flex flex-col items-center gap-4 pt-32">
-            <p className="text-xl font-semibold text-zinc-400">
+          <div className="flex flex-col items-center pt-16">
+            <img
+              src={noBoardsImage}
+              alt=""
+              className="mb-4 h-auto w-full max-w-52"
+            />
+            <p className="mb-2 text-xl font-semibold text-zinc-300">
               {t("home.empty")}
             </p>
             <Button

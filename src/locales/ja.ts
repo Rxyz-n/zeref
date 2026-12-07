@@ -124,7 +124,7 @@ export const ja: typeof en = {
     sortUpdated: "更新日",
     sortCreated: "作成日",
     sortName: "名前",
-    empty: "ボードはまだありません",
+    empty: "まだ何もありません",
     noResults: "「{{query}}」に一致するボードはありません",
     itemCount_one: "{{count}} 個のアイテム",
     itemCount_other: "{{count}} 個のアイテム",

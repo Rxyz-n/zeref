@@ -124,7 +124,7 @@ export const ru: typeof en = {
     sortUpdated: "Дата изменения",
     sortCreated: "Дата создания",
     sortName: "Имя",
-    empty: "Досок пока нет",
+    empty: "Здесь пока пусто",
     noResults: "Нет досок по запросу «{{query}}»",
     itemCount_one: "Элементов: {{count}}",
     itemCount_other: "Элементов: {{count}}",

@@ -122,7 +122,7 @@ export const vi: typeof en = {
     sortUpdated: "Ngày sửa",
     sortCreated: "Ngày tạo",
     sortName: "Tên",
-    empty: "Chưa có board nào",
+    empty: "Chưa có gì ở đây",
     noResults: "Không có board nào khớp với “{{query}}”",
     itemCount_one: "{{count}} mục",
     itemCount_other: "{{count}} mục",

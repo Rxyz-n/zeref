@@ -120,7 +120,7 @@ export const en = {
     sortUpdated: "Date Modified",
     sortCreated: "Date Created",
     sortName: "Name",
-    empty: "No boards yet",
+    empty: "Nothing here yet",
     noResults: "No boards match “{{query}}”",
     itemCount_one: "{{count}} item",
     itemCount_other: "{{count}} items",
