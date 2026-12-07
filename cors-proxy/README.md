@@ -34,15 +34,17 @@ npx wrangler login     # first time only
 npx wrangler deploy    # prints the Worker URL
 ```
 
-Then point the app at it in `.env` (not a secret, safe to commit):
+Then point the deployed app at it: in the GitHub repo, Settings → Secrets and
+variables → Actions → Variables, add `VITE_CORS_PROXY_URL` (not a secret):
 
 ```
 VITE_CORS_PROXY_URL=https://zeref-cors-proxy.<subdomain>.workers.dev
 ```
 
-- Restart `npm run dev` after changing `.env`; Vite reads it at startup.
-- If the app is built in CI, set `VITE_CORS_PROXY_URL` there too: it is
-  baked in at build time. When it is unset, the app has no fallback.
+- The deploy workflow bakes it in at build time; rerun it after changing the
+  variable. When it is unset, the app has no fallback.
+- To use the deployed Worker from `npm run dev`, put the same line in
+  `.env.local` and restart; Vite reads it at startup.
 - The app's CSP already allows `connect-src https:`, so no CSP change is
   needed for a `workers.dev` or custom https domain.
 
@@ -62,7 +64,7 @@ Live logs: `npx wrangler tail`.
 `npm run dev` in the repo root starts the Worker alongside Vite
 (`npx wrangler dev`, http://localhost:8787, reloads on save). The app uses it
 with `VITE_CORS_PROXY_URL=http://localhost:8787` in `.env.local` (git-ignored;
-it overrides `.env`).
+copy it from `.env.example`).
 
 ## Status codes
 

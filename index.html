@@ -3,11 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- Other sites (e.g. image hosts) see only the app's origin, never a
          board's URL. Some hosts (cdn.donmai.us) refuse requests with none. -->
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <title>Zeref</title>
+    <meta
+      name="description"
+      content="A reference image board in your browser. Drop in images, GIFs and videos and arrange them on an infinite canvas. Everything stays on your device."
+    />
+    <!-- Link previews. Crawlers don't run scripts, and need absolute URLs. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Zeref" />
+    <meta property="og:title" content="Zeref" />
+    <meta
+      property="og:description"
+      content="A reference image board in your browser. Drop in images, GIFs and videos and arrange them on an infinite canvas. Everything stays on your device."
+    />
+    <meta property="og:url" content="https://rxyz-n.github.io/zeref/" />
+    <meta property="og:image" content="https://rxyz-n.github.io/zeref/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <div id="root"></div>

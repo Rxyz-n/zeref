@@ -5,4 +5,4 @@ compatibility_date = "2026-12-01"
 
 [vars]
 # Add the deployed app's origin, e.g. "https://<user>.github.io".
-ALLOWED_ORIGINS = "http://localhost:5173"
+ALLOWED_ORIGINS = "http://localhost:5173,https://rxyz-n.github.io"

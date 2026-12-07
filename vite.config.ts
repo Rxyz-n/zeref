@@ -37,6 +37,8 @@ const csp: Plugin = {
 
 // https://vite.dev/config/
 export default defineConfig({
+  // GitHub Pages project site: https://<user>.github.io/zeref/.
+  base: "/zeref/",
   plugins: [
     csp,
     react(),
