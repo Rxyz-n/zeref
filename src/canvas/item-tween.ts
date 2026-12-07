@@ -1,4 +1,4 @@
-import type { BoardImage } from "./board-image";
+import type { BoardItem } from "./board-item";
 
 // Same as the camera's, so view and item moves feel alike.
 const DURATION = 300;
@@ -12,12 +12,12 @@ export interface ItemPose {
 }
 
 export interface ItemMove {
-  item: BoardImage;
+  item: BoardItem;
   from: ItemPose;
   to: ItemPose;
 }
 
-export const poseOf = (item: BoardImage): ItemPose => ({
+export const poseOf = (item: BoardItem): ItemPose => ({
   x: item.x,
   y: item.y,
   sx: item.sx,
@@ -69,7 +69,7 @@ export function createItemTween() {
     },
     // Slides each item from `from` to where it is now, alongside the moves
     // in progress; an item already moving keeps its move.
-    add: (from: Map<BoardImage, ItemPose>) => {
+    add: (from: Map<BoardItem, ItemPose>) => {
       const moving = new Set(tween?.map((move) => move.item));
       const moves = [...from]
         .filter(([item]) => !moving.has(item))

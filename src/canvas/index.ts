@@ -15,7 +15,15 @@ import { holdRefs } from "@/storage/cleanup";
 
 import { arrangeItems } from "./arrange";
 import { setupAutoPan } from "./auto-pan";
-import { BoardImage, type ItemType } from "./board-image";
+import { BoardImage } from "./board-image";
+import type { BoardItem, ItemType } from "./board-item";
+import {
+  BoardText,
+  setTextTextureLimit,
+  type TextAlign,
+  type TextResize,
+  type TextVerticalAlign,
+} from "./board-text";
 import { createCameraTween } from "./camera-tween";
 import { setupCrop } from "./crop";
 import { updateImages } from "./culling";
@@ -51,6 +59,7 @@ import { setupLayoutGroups } from "./layout-group";
 import { createLayouts } from "./layout-groups";
 import { setupPanZoom } from "./pan-zoom";
 import { hitTest, setupSelection } from "./selection";
+import { saveTextAlignDefaults, setupTextTool } from "./text-tool";
 import { renderThumbnail } from "./thumbnail";
 import { setupTransform } from "./transform";
 import {
@@ -135,6 +144,8 @@ export interface BoardCanvas {
   // fields of the group folds into its step: every change of a drag in a
   // color picker, or on a number field's icon, but its first.
   setGroupStyle(id: string, style: Partial<GroupStyle>, merge?: boolean): void;
+  // Changes the letters' style of the text with `id`, as setGroupStyle.
+  setTextStyle(id: string, style: Partial<TextStyle>, merge?: boolean): void;
   // Packs the selected items, or every item when none is selected, into
   // rows, animated, as by its key. `tight` leaves no gap between them.
   // Applies a crop in progress first.
@@ -162,6 +173,10 @@ export interface BoardCanvas {
   // Closes a layout group's gap input mode, setting the gap to `gap` when
   // given, as one undo step.
   closeGapInput(gap?: number): void;
+  // Turns the text tool on or off, as by its key (see text-tool.ts).
+  setTextTool(on: boolean): void;
+  // Edits the one selected text, as Enter does.
+  editText(): void;
   // Selects as a right-click does, before the context menu opens: an
   // unselected item under `at` (client coordinates) becomes the only
   // selection, a selected one keeps the selection, and empty space clears
@@ -238,6 +253,11 @@ export interface BoardCanvasEvents {
   // The group selected whole, alone, for the group bar (not while
   // cropping); null otherwise. Fires when it or its style changes.
   onSelectedGroupChange(group: SelectedGroup | null): void;
+  // The text selected alone, for the text bar (not while cropping); null
+  // otherwise. Fires when it or its style changes.
+  onSelectedTextChange(text: SelectedText | null): void;
+  // Whether the text tool is on.
+  onTextToolChange(on: boolean): void;
   // Image and video files pasted from the system clipboard, with the
   // pointer position (client coordinates) when it is over the board.
   onPasteFiles(files: File[], at?: { x: number; y: number }): void;
@@ -283,6 +303,25 @@ export interface SelectedGroup {
   style: GroupStyle;
   // Element the canvas keeps under the group on screen, to render the bar
   // into.
+  anchor: HTMLElement;
+}
+
+// What the text bar edits of a text item.
+export interface TextStyle {
+  fontSize: number;
+  color: string;
+  // Null for none.
+  background: string | null;
+  align: TextAlign;
+  verticalAlign: TextVerticalAlign;
+  resize: TextResize;
+}
+
+// The text the text bar edits.
+export interface SelectedText {
+  id: string;
+  style: TextStyle;
+  // Element the canvas keeps above the text on screen, as SelectedGroup's.
   anchor: HTMLElement;
 }
 
@@ -344,13 +383,17 @@ const NUDGE_SHIFT_CELLS = 4;
 // Items last copied or cut, in z-order, as they were then. Off any board and
 // never drawn; paste adds clones of them. Kept for the tab, so items paste
 // into other boards too. Every item type copies by its own `clone()`.
-let clipboard: BoardImage[] = [];
+let clipboard: BoardItem[] = [];
 // The groups copied with them, as they were then: a pasted copy of each is
 // a new group.
 let clipboardGroups: Group[] = [];
 // Paste needs their assets and still frames, so cleanup keeps them.
 holdRefs(() =>
-  clipboard.flatMap((item) => itemRefs(item.asset.id, item.stillPosition)),
+  clipboard.flatMap((item) =>
+    item instanceof BoardImage
+      ? itemRefs(item.asset.id, item.stillPosition)
+      : [],
+  ),
 );
 
 // Mounts the Pixi renderer into `host`. Pixi lives outside the React tree;
@@ -368,7 +411,7 @@ export function mountBoardCanvas(
   const cameraTween = createCameraTween(world);
   // Items sliding to where arrange put them; `renderFrame` drives it.
   const itemTween = createItemTween();
-  const images: BoardImage[] = [];
+  const images: BoardItem[] = [];
   // The board's groups; an image's `parentId` names the one it is in.
   const groups: Groups = new Map();
   // Images added but not on the board yet, while their batch is in progress
@@ -376,12 +419,12 @@ export function mountBoardCanvas(
   // of reach of every command until the batch ends.
   const pending: BoardImage[] = [];
   const pendingLayer = new Container({ alpha: PENDING_ALPHA });
-  const selected = new Set<BoardImage>();
+  const selected = new Set<BoardItem>();
   // What the layers panel or a click last selected by id, and the images
   // that took.
   // A group with one image and that image select the same images, so the
   // ids tell which was meant, while the selection stays those images.
-  let picked: { ids: string[]; images: Set<BoardImage> } | null = null;
+  let picked: { ids: string[]; images: Set<BoardItem> } | null = null;
   // What the selection holds as whole items, by id: the panel's pick while
   // it still matches, else each image, or its outermost group selected
   // whole. The pick stops matching too when its groups no longer hold
@@ -449,7 +492,7 @@ export function mountBoardCanvas(
   let opacityDigit: {
     digit: number;
     time: number;
-    targets: (BoardImage | Group)[];
+    targets: (BoardItem | Group)[];
     committed: boolean;
   } | null = null;
   // Whether the last undo step is a nudge, so a held arrow key's repeats
@@ -488,8 +531,14 @@ export function mountBoardCanvas(
         return {
           id,
           type: image.type,
-          animated: image.asset.kind === "animated",
-          name: image.name,
+          animated:
+            image instanceof BoardImage && image.asset.kind === "animated",
+          // Text without a name of its own goes by its first line.
+          name:
+            image.name ||
+            (image instanceof BoardText
+              ? image.text.split("\n")[0].trim()
+              : ""),
           parentId: image.parentId,
           layout: false,
         };
@@ -537,7 +586,7 @@ export function mountBoardCanvas(
   // Images a commit laid out again, and where they were, to slide them
   // from on the next frame: after the command that committed has started
   // its own slides, which win.
-  const relaidOut = new Map<BoardImage, ItemPose>();
+  const relaidOut = new Map<BoardItem, ItemPose>();
   const history = createHistory(
     world,
     images,
@@ -608,6 +657,7 @@ export function mountBoardCanvas(
     ungroup: () => {},
     rename: (_id: string, _name: string) => {},
     style: (_id: string, _style: Partial<GroupStyle>, _merge: boolean) => {},
+    textStyle: (_id: string, _style: Partial<TextStyle>, _merge: boolean) => {},
     arrange: (_tight: boolean) => {},
     matchHeight: (_at?: Point) => {},
     layout: () => {},
@@ -615,6 +665,8 @@ export function mountBoardCanvas(
   };
   // Selects as a right-click does; set once Pixi is ready.
   let selectAt = (_at: Point) => false;
+  // The text tool; set once Pixi is ready.
+  let textTool: ReturnType<typeof setupTextTool> | null = null;
   // Undo and redo wait while a pointer is pressed: the drag in progress
   // would write over them.
   let pressed = false;
@@ -685,10 +737,13 @@ export function mountBoardCanvas(
   };
 
   const selectedAnimated = () =>
-    [...selected].filter((image) => image.asset.kind === "animated");
+    [...selected].filter(
+      (image) => image instanceof BoardImage && image.asset.kind === "animated",
+    ) as BoardImage[];
   // Animated images and videos. For now a video larger than the GPU's
   // texture limit only shows its still frame: it couldn't be uploaded.
-  const isPlayable = (image: BoardImage) =>
+  const isPlayable = (image: BoardItem): image is BoardImage =>
+    image instanceof BoardImage &&
     !image.isPending &&
     (image.asset.kind === "animated" ||
       (image.asset.kind === "video" &&
@@ -708,7 +763,9 @@ export function mountBoardCanvas(
   // Playing videos apply it on their next frame.
   const setMuted = (muted: boolean) => {
     for (const image of selected) {
-      if (image.asset.kind !== "video") continue;
+      if (!(image instanceof BoardImage) || image.asset.kind !== "video") {
+        continue;
+      }
       image.muted = muted;
       // Turned down to nothing: turning the sound on must be heard.
       if (!muted && image.volume === 0) image.volume = 1;
@@ -759,6 +816,11 @@ export function mountBoardCanvas(
       }
       ready = true;
       app.canvas.classList.add("block");
+      setTextTextureLimit(getMaxTextureSide(app));
+      // Text laid out with a fallback font lays out again.
+      document.fonts.addEventListener("loadingdone", requestRender, {
+        signal: listeners.signal,
+      });
       // Selection, marquee and transform frame, drawn in screen space above
       // the board.
       const overlay = new Graphics();
@@ -781,13 +843,13 @@ export function mountBoardCanvas(
       // Item a click on the image picks: the child it is in of the
       // innermost `context` group it is in, else its outermost group, or
       // itself at the root.
-      const itemAt = (image: BoardImage, context: ReadonlySet<string>) => {
+      const itemAt = (image: BoardItem, context: ReadonlySet<string>) => {
         const path = [image.id, ...ancestorsOf(image.parentId, groups)];
         const at = path.findIndex((id, i) => i > 0 && context.has(id));
         return at > 0 ? path[at - 1] : path.at(-1)!;
       };
       // Selected item the selected image is in: itself, or a group it is in.
-      const selectedItemOf = (image: BoardImage) => {
+      const selectedItemOf = (image: BoardItem) => {
         const ids = selectionIds();
         return (
           [image.id, ...ancestorsOf(image.parentId, groups)].find((id) =>
@@ -946,6 +1008,35 @@ export function mountBoardCanvas(
         () => (picked = null),
         listeners.signal,
       );
+      textTool = setupTextTool(
+        host,
+        world,
+        images,
+        selected,
+        overlay,
+        gridSnap,
+        {
+          select: (item) => selectItems([item.id]),
+          isSingleLeaf,
+          isBusy: () => crop.isCropping(),
+          isSpaceDown: panZoom.isSpaceDown,
+          edgeAt: transform.edgeAt,
+          commit: () => history.commit(),
+          add: (item) => {
+            images.push(item);
+            world.addChild(item.view);
+          },
+          remove: (item) => {
+            images.splice(images.indexOf(item), 1);
+            world.removeChild(item.view);
+            selected.delete(item);
+            updateHover();
+          },
+          requestRender: () => requestRender(),
+          onToolChange: (on) => events.onTextToolChange(on),
+        },
+        listeners.signal,
+      );
       updateHover = selection.updateHover;
       selectAt = (at) => {
         if (crop.isCropping()) return selected.size > 0;
@@ -955,6 +1046,7 @@ export function mountBoardCanvas(
       };
       applyCrop = () => {
         if (crop.isCropping()) crop.exit();
+        textTool!.finish();
       };
       selectAll = (type) => {
         if (crop.isCropping()) return;
@@ -971,7 +1063,7 @@ export function mountBoardCanvas(
           if (
             !type ||
             (type === "gif"
-              ? image.asset.kind === "animated"
+              ? image instanceof BoardImage && image.asset.kind === "animated"
               : image.type === type)
           ) {
             selected.add(image);
@@ -1060,7 +1152,7 @@ export function mountBoardCanvas(
           const digit = Number(e.code.at(-1));
           // As in Figma, a group selected whole takes the opacity itself.
           const byId = new Map(images.map((image) => [image.id, image]));
-          const targets: (BoardImage | Group)[] = [...selectionIds()].map(
+          const targets: (BoardItem | Group)[] = [...selectionIds()].map(
             (id) => groups.get(id) ?? byId.get(id)!,
           );
           const current = new Set(targets);
@@ -1211,7 +1303,7 @@ export function mountBoardCanvas(
         { signal: listeners.signal },
       );
       // Puts the images in `order` and commits it as one undo step.
-      const commitOrder = (order: BoardImage[]) => {
+      const commitOrder = (order: BoardItem[]) => {
         images.splice(0, images.length, ...order);
         // Re-adding moves it to the top, so this rebuilds the z-order.
         for (const image of images) world.addChild(image.view);
@@ -1634,8 +1726,9 @@ export function mountBoardCanvas(
           if (!matchesShortcut(e, SHORTCUTS.toggleMute)) return;
           if (isTextField(e.target) || crop.isCropping() || e.repeat) return;
           const targets = [...selected].filter(
-            (image) => image.asset.kind === "video",
-          );
+            (image) =>
+              image instanceof BoardImage && image.asset.kind === "video",
+          ) as BoardImage[];
           if (!targets.length) return;
           e.preventDefault();
           // Turns the sound on for all unless all have it, like grayscale.
@@ -1685,13 +1778,13 @@ export function mountBoardCanvas(
       // in a layout group, just below it, so after it in the rows. Returns
       // the clones, not yet committed.
       const placeClones = (
-        items: BoardImage[],
+        items: BoardItem[],
         itemGroups: Group[],
         shift: Point,
         target?: {
           parentId: string | null;
-          above: BoardImage | null;
-          below?: BoardImage;
+          above: BoardItem | null;
+          below?: BoardItem;
         },
       ) => {
         const newIds = new Map(
@@ -1723,7 +1816,9 @@ export function mountBoardCanvas(
         for (const item of added) {
           item.parentId = cloneParent(item.parentId);
           // Copied from another board: undo may need it here.
-          if (!item.isPending) addAsset(item.asset);
+          if (item instanceof BoardImage && !item.isPending) {
+            addAsset(item.asset);
+          }
           item.x += shift.x;
           item.y += shift.y;
           // Shows `micro` first while the variant for the zoom loads.
@@ -1731,14 +1826,14 @@ export function mountBoardCanvas(
           // A pending one's isn't the asset: this board has it, or loads
           // it and shows it at the sync after. After `init`, which would
           // draw a badge `setAsset` makes twice.
-          if (item.isPending) {
+          if (item instanceof BoardImage && item.isPending) {
             const asset = assetOf(item.asset.id);
             if (typeof asset !== "string") void item.setAsset(asset);
             else item.missing = asset === "missing";
           }
           selected.add(item);
         }
-        let order: BoardImage[];
+        let order: BoardItem[];
         if (target) {
           const at = target.below
             ? images.indexOf(target.below)
@@ -1750,7 +1845,7 @@ export function mountBoardCanvas(
           const cloneOf = new Map(items.map((item, i) => [item, added[i]]));
           // Whether the copied item the image is in, or the image itself,
           // is a child of a layout group.
-          const inLayout = (image: BoardImage) => {
+          const inLayout = (image: BoardItem) => {
             let parent = image.parentId;
             while (parent !== null && newIds.has(parent)) {
               parent = groups.get(parent)!.parentId;
@@ -1773,7 +1868,7 @@ export function mountBoardCanvas(
       };
       // Adds clones of `items` moved by `shift` as one undo step.
       const addClones = (
-        items: BoardImage[],
+        items: BoardItem[],
         itemGroups: Group[],
         shift: Point,
       ) => {
@@ -1962,6 +2057,24 @@ export function mountBoardCanvas(
           } else if (!history.commit()) return;
           styleRun = run;
         },
+        textStyle: (id, patch, merge) => {
+          const text = images.find((image) => image.id === id);
+          if (!(text instanceof BoardText)) return;
+          Object.assign(text, patch);
+          // New text lines up as last picked.
+          if (patch.align || patch.verticalAlign) {
+            saveTextAlignDefaults({
+              align: text.align,
+              verticalAlign: text.verticalAlign,
+            });
+          }
+          text.fit();
+          const run = `${id} ${Object.keys(patch).sort()}`;
+          if (merge && run === styleRun) {
+            if (!history.amend()) return;
+          } else if (!history.commit()) return;
+          styleRun = run;
+        },
         group: () => {
           if (selected.size) groupSelected();
         },
@@ -2000,10 +2113,11 @@ export function mountBoardCanvas(
         { signal: listeners.signal },
       );
       let reportedPercent = Math.round(zoomOf(world) * 100);
-      let reportedSelection = new Set<BoardImage>();
+      let reportedSelection = new Set<BoardItem>();
       let reportedUnits: ReadonlySet<string> = new Set();
       let reportedPlayback: Playback | null = null;
       let reportedGroup: SelectedGroup | null = null;
+      let reportedText: SelectedText | null = null;
       // Reports the group selected whole, alone, or else the playback of
       // the only item selected, if it is a GIF or a video, and keeps the
       // bars' element upright and scaled with it: above the group's
@@ -2015,12 +2129,21 @@ export function mountBoardCanvas(
           units.size === 1 && !crop.isCropping()
             ? groups.get([...units][0])
             : undefined;
-        const [image] = selected;
-        const shown =
+        const [first] = selected;
+        const text =
+          !group &&
+          isSingleLeaf() &&
+          first instanceof BoardText &&
+          !crop.isCropping()
+            ? first
+            : null;
+        const image =
           !group &&
           selected.size === 1 &&
-          isPlayable(image) &&
-          !crop.isCropping();
+          isPlayable(first) &&
+          !crop.isCropping()
+            ? first
+            : null;
         const rect = host.getBoundingClientRect();
         // Infinite for a group with no images.
         const frame = group && itemsBox([group.id], images, groups);
@@ -2028,8 +2151,8 @@ export function mountBoardCanvas(
           ? Number.isFinite(frame.left)
             ? rectCorners(frame)
             : []
-          : shown
-            ? image.corners()
+          : (text ?? image)
+            ? (text ?? image)!.corners()
             : [];
         const box = corners.length
           ? boundsOf(
@@ -2051,8 +2174,9 @@ export function mountBoardCanvas(
             PLAYBACK_MAX_SCALE,
             Math.max(PLAYBACK_MIN_SCALE, zoomOf(world)),
           );
-          if (group) {
-            // Above the group, from the left of the part of it on screen.
+          if (group || text) {
+            // Above the group or text, from the left of the part of it on
+            // screen.
             barAnchor.style.left = `${Math.max(box.left, rect.left)}px`;
             barAnchor.style.top = `${box.top - GROUP_BAR_OFFSET}px`;
             barAnchor.style.transformOrigin = "0 0";
@@ -2069,7 +2193,7 @@ export function mountBoardCanvas(
           barAnchor.style.transform = `scale(${scale})`;
         }
         let next: Playback | null = null;
-        if (shown) {
+        if (image) {
           const common = {
             playing: image.isPlaying,
             loop: image.loop,
@@ -2112,12 +2236,33 @@ export function mountBoardCanvas(
             : null;
           events.onSelectedGroupChange(reportedGroup);
         }
+        const textStyle: TextStyle | null = text && {
+          fontSize: text.fontSize,
+          color: text.color,
+          background: text.background,
+          align: text.align,
+          verticalAlign: text.verticalAlign,
+          resize: text.resize,
+        };
+        if (
+          text?.id !== reportedText?.id ||
+          (textStyle &&
+            (Object.keys(textStyle) as (keyof TextStyle)[]).some(
+              (key) => textStyle[key] !== reportedText!.style[key],
+            ))
+        ) {
+          reportedText =
+            text && textStyle
+              ? { id: text.id, style: textStyle, anchor: barAnchor }
+              : null;
+          events.onSelectedTextChange(reportedText);
+        }
       };
       // Changes from undo and loaded assets wait while a drag
       // or crop holds images they could take away.
       const syncIfIdle = () => {
         if (!history.isStale() && !assetSettled) return;
-        if (pressed || crop.isCropping()) return;
+        if (pressed || crop.isCropping() || textTool!.isEditing()) return;
         itemTween.finish();
         assetSettled = false;
         history.sync();
@@ -2197,10 +2342,15 @@ export function mountBoardCanvas(
         if (crop.isCropping()) {
           transform.hide();
           crop.draw();
+        } else if (textTool!.isEditing()) {
+          transform.hide();
+          selection.draw();
+          textTool!.draw();
         } else {
           selection.draw();
           transform.draw();
           layoutUi!.draw();
+          textTool!.draw();
         }
         // A camera move reports where it ends, so the zoom field shows the
         // new value at once instead of counting through each frame's.
@@ -2485,6 +2635,14 @@ export function mountBoardCanvas(
       edit.style(id, style, merge);
       requestRender();
     },
+    // Even while a pointer is pressed, as setGroupStyle.
+    setTextStyle: (id, style, merge = false) => {
+      if (!ready) return;
+      itemTween.finish();
+      applyCrop();
+      edit.textStyle(id, style, merge);
+      requestRender();
+    },
     groupSelection: () => runEdit(edit.group),
     ungroupSelection: () => runEdit(edit.ungroup),
     arrange: (tight = false) => runEdit(() => edit.arrange(tight)),
@@ -2492,6 +2650,12 @@ export function mountBoardCanvas(
     resetSelected: () => runEdit(edit.reset),
     layoutSelection: () => runEdit(edit.layout),
     closeGapInput: (gap) => layoutUi?.closeGapInput(gap),
+    setTextTool: (on) => {
+      if (!ready || pressed) return;
+      applyCrop();
+      textTool!.setActive(on);
+    },
+    editText: () => runEdit(() => textTool!.editSelected()),
     selectAt: (at) => selectAt(at),
     setGrid: (config) => {
       grid = config;
@@ -2544,7 +2708,9 @@ export function mountBoardCanvas(
     setVolume: (volume) => {
       // Playing videos apply it on their next frame.
       for (const image of selected) {
-        if (image.asset.kind !== "video") continue;
+        if (!(image instanceof BoardImage) || image.asset.kind !== "video") {
+          continue;
+        }
         image.volume = volume;
         image.muted = volume === 0;
       }

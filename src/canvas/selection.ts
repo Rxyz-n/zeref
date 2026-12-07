@@ -4,7 +4,7 @@ import { isTextField } from "@/lib/dom";
 import { isMac } from "@/lib/platform";
 
 import type { AutoPan } from "./auto-pan";
-import type { BoardImage } from "./board-image";
+import type { BoardItem } from "./board-item";
 import { isClaimed } from "./claim";
 import {
   boundsOf,
@@ -46,9 +46,9 @@ export interface ItemPicker {
   // Item a click on the image picks: the child it is in of the innermost
   // `context` group it is in, else its outermost group, or itself at the
   // root.
-  itemAt: (image: BoardImage, context: ReadonlySet<string>) => string;
+  itemAt: (image: BoardItem, context: ReadonlySet<string>) => string;
   // Selected item the selected image is in: itself, or a group it is in.
-  selectedItemOf: (image: BoardImage) => string;
+  selectedItemOf: (image: BoardItem) => string;
   selectedItems: () => ReadonlySet<string>;
   // Whether the selection is one leaf of the layers tree (an image, GIF or
   // video; later text or a drawing), not a group, even of one.
@@ -65,7 +65,7 @@ export interface ItemPicker {
 
 export interface Outline {
   id: string;
-  images: BoardImage[];
+  images: BoardItem[];
   box: boolean;
 }
 
@@ -95,10 +95,10 @@ export interface Outline {
 export function setupSelection(
   host: HTMLElement,
   world: Container,
-  images: BoardImage[],
+  images: BoardItem[],
   groups: Groups,
   // Shared with setupTransform; changed in place.
-  selected: Set<BoardImage>,
+  selected: Set<BoardItem>,
   overlay: Graphics,
   commit: () => void,
   autoPan: AutoPan,
@@ -129,7 +129,7 @@ export function setupSelection(
         moved: boolean;
         // Positions of the selected images it moves at the press: not those
         // in layout groups. Empty, the drag moves nothing.
-        origins: Map<BoardImage, Point>;
+        origins: Map<BoardItem, Point>;
         // Box around the items they are at the press: a group's frame grows
         // by its padding and border.
         box: Rect;
@@ -142,10 +142,10 @@ export function setupSelection(
         // the selected item it is in; the drag keeps the whole selection so
         // it can move. "empty" when the press was on empty space in the
         // selection's frame: a click there clears it.
-        collapseTo: BoardImage | "empty" | null;
+        collapseTo: BoardItem | "empty" | null;
         // Shift + click on a selected image deselects the selected item it
         // is in on release, so Shift + drag can still move the selection.
-        deselect: BoardImage | null;
+        deselect: BoardItem | null;
         // Ctrl (⌘) at the press: `collapseTo` takes the image itself, and
         // `deselect` swaps a selected group the image is in for the image.
         deep: boolean;
@@ -167,10 +167,10 @@ export function setupSelection(
       }
     | null = null;
   // Image under the pointer while nothing is pressed.
-  let hovered: BoardImage | null = null;
+  let hovered: BoardItem | null = null;
   // Image just deselected by Shift + click: not outlined on hover until the
   // pointer leaves it, like Figma.
-  let hoverMuted: BoardImage | null = null;
+  let hoverMuted: BoardItem | null = null;
   // Pointer on the host while nothing is pressed, in screen space, to hit
   // test again when images or the view change under a still pointer.
   let hoverPoint: Point | null = null;
@@ -224,8 +224,8 @@ export function setupSelection(
       const inSelection = !hit && !e.shiftKey && inFrame(start);
       if (hit || inSelection) {
         const deep = isDeepKey(e);
-        let collapseTo: BoardImage | "empty" | null = null;
-        let deselect: BoardImage | null = null;
+        let collapseTo: BoardItem | "empty" | null = null;
+        let deselect: BoardItem | null = null;
         if (!hit) collapseTo = "empty";
         else if (selected.has(hit)) {
           if (e.shiftKey) deselect = hit;
@@ -503,7 +503,7 @@ export function setupSelection(
   // picks, or with Ctrl (⌘) the image itself. Null when that is selected
   // already: without Ctrl (⌘) a selected image keeps the selected item it
   // is in; with it, only an image selected as an item itself does.
-  const boardHover = (image: BoardImage) => {
+  const boardHover = (image: BoardItem) => {
     if (deepKey) {
       return selected.has(image) && items.selectedItemOf(image) === image.id
         ? null
@@ -575,12 +575,12 @@ export function setupSelection(
 }
 
 // Position of each image.
-function originsOf(images: Iterable<BoardImage>) {
+function originsOf(images: Iterable<BoardItem>) {
   return new Map([...images].map((i) => [i, { x: i.x, y: i.y }]));
 }
 
 // Topmost image under the world point; later images draw on top.
-export function hitTest(images: BoardImage[], point: Point) {
+export function hitTest(images: BoardItem[], point: Point) {
   for (let i = images.length - 1; i >= 0; i--) {
     if (images[i].contains(point.x, point.y)) return images[i];
   }

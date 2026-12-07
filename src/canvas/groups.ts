@@ -1,4 +1,4 @@
-import type { BoardImage } from "./board-image";
+import type { BoardItem } from "./board-item";
 import {
   boundsOf,
   boundsOfRects,
@@ -105,7 +105,7 @@ export function ancestorsOf(parentId: string | null, groups: Groups) {
 // Frame of each group `images` are in, from those images alone, by id: the
 // box around the frames of its images and the frames of its groups, grown
 // by its padding and border. A parent missing from `groups` gets none.
-export function groupFrames(images: BoardImage[], groups: Groups) {
+export function groupFrames(images: BoardItem[], groups: Groups) {
   // Box around each group's children so far.
   const inner = new Map<string, Rect>();
   const add = (id: string | null, box: Rect) => {
@@ -142,7 +142,7 @@ export function groupFrames(images: BoardImage[], groups: Groups) {
 // groupFrames). Infinite with none.
 export function itemsBox(
   ids: Iterable<string>,
-  images: BoardImage[],
+  images: BoardItem[],
   groups: Groups,
 ) {
   const wanted = new Set(ids);
@@ -158,7 +158,7 @@ export function itemsBox(
 
 // Box around `images` and the frames of the groups they are in, from those
 // images alone. Infinite with none.
-export function boundsWithFrames(images: BoardImage[], groups: Groups) {
+export function boundsWithFrames(images: BoardItem[], groups: Groups) {
   return boundsOfRects([
     ...images.map((image) => boundsOf(image.corners())),
     ...groupFrames(images, groups).values(),
@@ -229,9 +229,9 @@ export function groupOpacity(parentId: string | null, groups: Groups) {
 // Per group, how many images it holds at any depth, and how many of them
 // are selected.
 function countLeaves(
-  images: BoardImage[],
+  images: BoardItem[],
   groups: Groups,
-  selected: Set<BoardImage>,
+  selected: Set<BoardItem>,
 ) {
   const total = new Map<string, number>();
   const picked = new Map<string, number>();
@@ -247,9 +247,9 @@ function countLeaves(
 // What the selection holds as whole items, by id: each selected image, or
 // its outermost group whose images are all selected.
 export function selectionUnits(
-  images: BoardImage[],
+  images: BoardItem[],
   groups: Groups,
-  selected: Set<BoardImage>,
+  selected: Set<BoardItem>,
 ) {
   const isWhole = countLeaves(images, groups, selected);
   const units = new Set<string>();
@@ -269,7 +269,7 @@ export function selectionUnits(
 // Each sits where its lowest image is, so the order follows `images` as
 // long as every group's images are next to each other there. Groups with
 // no images are left out.
-export function childrenOf(images: BoardImage[], groups: Groups) {
+export function childrenOf(images: BoardItem[], groups: Groups) {
   const children = new Map<string | null, string[]>();
   const seen = new Set<string>();
   for (const image of images) {
@@ -302,7 +302,7 @@ export function flatten(children: Map<string | null, string[]>) {
 
 // `images` in z-order with each group's images next to each other: a
 // group stays where its lowest image is.
-export function sortByTree(images: BoardImage[], groups: Groups) {
+export function sortByTree(images: BoardItem[], groups: Groups) {
   const byId = new Map(images.map((image) => [image.id, image]));
   return flatten(childrenOf(images, groups)).map((id) => byId.get(id)!);
 }
@@ -312,7 +312,7 @@ export function sortByTree(images: BoardImage[], groups: Groups) {
 // the selected `units` (see `selectionUnits`). Returns the images in the
 // new z-order.
 export function reorderInParents(
-  images: BoardImage[],
+  images: BoardItem[],
   groups: Groups,
   units: ReadonlySet<string>,
   reorder: (ids: string[], isSelected: (id: string) => boolean) => string[],
@@ -376,7 +376,7 @@ export function resolveParents(
 
 // Every image and group as the layers panel lists them: depth first, each
 // parent's children top first, a group just before its children.
-export function layerOrder(images: BoardImage[], groups: Groups) {
+export function layerOrder(images: BoardItem[], groups: Groups) {
   const children = childrenOf(images, groups);
   const ids: string[] = [];
   const walk = (parent: string | null) => {
@@ -403,7 +403,7 @@ export function groupsIn(units: ReadonlySet<string>, groups: Groups) {
 // `ids`, in z-order.
 export function imagesIn(
   ids: Iterable<string>,
-  images: BoardImage[],
+  images: BoardItem[],
   groups: Groups,
 ) {
   const wanted = new Set(ids);

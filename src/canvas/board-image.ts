@@ -14,16 +14,8 @@ import { ImageOff } from "pulsoicon-core/icons/image-off";
 import { loadPoster, savePoster } from "@/storage/assets";
 
 import { AnimatedPlayer } from "./animated-player";
-import {
-  boundsOf,
-  clipToConvex,
-  clipToRect,
-  CORNER_SEGMENTS,
-  inRoundedRect,
-  roundedOutline,
-  type Point,
-  type RoundedRect,
-} from "./geometry";
+import { BoardItem, type ItemType } from "./board-item";
+import { boundsOf, clipToConvex, clipToRect, type Point } from "./geometry";
 import { createGrayscaleShader, setShaderTexture } from "./grayscale";
 import {
   frameVariants,
@@ -108,24 +100,13 @@ export interface Content {
   sy: number;
 }
 
-export type Radii = [number, number, number, number];
-
-// Kinds of board item, as named to the user. Videos are BoardImages with a
-// video asset; text comes with TextItem. Animated images (GIF, animated
-// WebP/APNG) are images, as in PureRef.
-export type ItemType = "image" | "video" | "text";
-
 // One image on the board. Swaps textures between variants (LOD) and frees
 // the larger ones when they are not needed.
-export class BoardImage {
-  // From the board's saved data; new for new images and clones.
-  readonly id: string;
+export class BoardImage extends BoardItem {
   readonly type: ItemType;
-  // What the board draws: `mesh`, or `grayscaleMesh` in its place while
-  // black and white. Two meshes, not one with its shader swapped: Pixi
-  // caches whether a mesh is batched, misses the swap and keeps drawing it
-  // in the batch.
-  readonly view = new Container();
+  // The view draws `mesh`, or `grayscaleMesh` in its place while black and
+  // white. Two meshes, not one with its shader swapped: Pixi caches whether
+  // a mesh is batched, misses the swap and keeps drawing it in the batch.
   // Draws the part of the image inside the frame, as a polygon with UVs, so
   // a crop needs no mask.
   private readonly mesh: Mesh;
@@ -177,45 +158,15 @@ export class BoardImage {
   // Swapped only by `setAsset`, for a pending image's.
   asset: ImageAsset;
 
-  // Transform of the frame, in world coordinates. Applied to the view in
-  // `update`. Local units are original image px before this scale.
-  // Center of the frame.
-  x = 0;
-  y = 0;
-  // Scale, per axis (stretching makes them differ). Negative mirrors the
-  // frame and the image in it along that axis.
-  sx = 1;
-  sy = 1;
-  // Radians, clockwise.
-  rotation = 0;
-  // Frame size, in local units. Starts as the whole image; cropping changes
-  // it. Parts of the frame the image doesn't reach show empty.
-  frame: { width: number; height: number };
+  // The frame starts as the whole image, in original image px; cropping
+  // changes it. Parts of the frame the image doesn't reach show empty.
   // Placement of the image inside the frame.
   content: Content = { x: 0, y: 0, rotation: 0, sx: 1, sy: 1 };
-  // Corner radius of the frame, in board px, so corners stay round when the
-  // frame stretches. Per frame corner, clockwise from top-left. May exceed
-  // what fits; see `cornerRadii`.
-  radii: Radii = [0, 0, 0, 0];
   // Draws the whole image, ignoring the frame. Set while cropping.
   showWhole = false;
-  // Draws the image in black and white, to check values.
-  grayscale = false;
-  // 0 to 1. Even at 0 the image is still hovered and selected by its frame.
-  opacity = 1;
   // Pending only: whether the asset is missing from storage, so the frame
   // shows a placeholder; while loading it shows nothing.
   missing = false;
-  // Opacity of the groups it is in that it applies itself, where no
-  // container fades the group as a whole (see group-layers.ts).
-  groupOpacity = 1;
-  // Rounded boxes, in board px, the groups it is in cut it to (see clipOf
-  // in groups.ts); set with `groupOpacity`.
-  groupClips: RoundedRect[] = [];
-  // Shown in the layers panel; empty shows the type instead.
-  name: string;
-  // Group it is in (see groups.ts); null at the board's root.
-  parentId: string | null = null;
   // Animated images and videos only: whether playing goes on from the
   // first frame after the last, and how fast, 1 being the file's own timing. Playback
   // settings: undo, redo and `reset` leave them be.
@@ -231,11 +182,9 @@ export class BoardImage {
   position = 0;
 
   constructor(asset: ImageAsset, name = "", id: string = crypto.randomUUID()) {
-    this.id = id;
+    super({ width: asset.width, height: asset.height }, name, id);
     this.asset = asset;
     this.type = asset.kind === "video" ? "video" : "image";
-    this.name = name;
-    this.frame = { width: asset.width, height: asset.height };
     this.mesh = new Mesh({
       geometry: new MeshGeometry({
         positions: new Float32Array(8),
@@ -281,7 +230,7 @@ export class BoardImage {
   }
 
   // Whether the asset is loading or missing (see `pending`).
-  get isPending() {
+  override get isPending() {
     return this.pending;
   }
 
@@ -309,17 +258,8 @@ export class BoardImage {
   // new image.
   clone() {
     const copy = new BoardImage(this.asset, this.name);
-    copy.parentId = this.parentId;
-    copy.x = this.x;
-    copy.y = this.y;
-    copy.sx = this.sx;
-    copy.sy = this.sy;
-    copy.rotation = this.rotation;
-    copy.frame = { ...this.frame };
+    this.copyTo(copy);
     copy.content = { ...this.content };
-    copy.radii = [...this.radii];
-    copy.grayscale = this.grayscale;
-    copy.opacity = this.opacity;
     copy.loop = this.loop;
     copy.speed = this.speed;
     copy.muted = this.muted;
@@ -345,94 +285,6 @@ export class BoardImage {
     this.radii = [0, 0, 0, 0];
     this.grayscale = false;
     this.opacity = 1;
-  }
-
-  // Board size of the frame, positive even when flipped.
-  get width() {
-    return this.frame.width * Math.abs(this.sx);
-  }
-  get height() {
-    return this.frame.height * Math.abs(this.sy);
-  }
-
-  // Local point to world.
-  toWorld(p: Point): Point {
-    const lx = p.x * this.sx;
-    const ly = p.y * this.sy;
-    const cos = Math.cos(this.rotation);
-    const sin = Math.sin(this.rotation);
-    return {
-      x: this.x + lx * cos - ly * sin,
-      y: this.y + lx * sin + ly * cos,
-    };
-  }
-
-  // World point to local.
-  toLocal(p: Point): Point {
-    const dx = p.x - this.x;
-    const dy = p.y - this.y;
-    const cos = Math.cos(this.rotation);
-    const sin = Math.sin(this.rotation);
-    return {
-      x: (dx * cos + dy * sin) / this.sx,
-      y: (-dx * sin + dy * cos) / this.sy,
-    };
-  }
-
-  // Frame corners in local units, clockwise from top-left.
-  frameCorners(): Point[] {
-    const hw = this.frame.width / 2;
-    const hh = this.frame.height / 2;
-    return [
-      { x: -hw, y: -hh },
-      { x: hw, y: -hh },
-      { x: hw, y: hh },
-      { x: -hw, y: hh },
-    ];
-  }
-
-  // Corner radii as drawn, in board px, per frame corner. Where two on one
-  // side don't fit, all shrink by the same factor, like CSS.
-  cornerRadii(): Radii {
-    const { width, height, radii } = this;
-    const [a, b, c, d] = radii;
-    const k = Math.min(
-      1,
-      width / (a + b),
-      height / (b + c),
-      width / (c + d),
-      height / (d + a),
-    );
-    return radii.map((r) => r * k) as Radii;
-  }
-
-  // Frame outline in local units, clockwise from top-left, with the corners
-  // rounded.
-  private roundedFrame(): Point[] {
-    const radii = this.cornerRadii();
-    return this.frameCorners().flatMap((corner, i) => {
-      const r = radii[i];
-      if (!r) return [corner];
-      // Round in board px, so elliptical in local units when stretched.
-      const rx = r / Math.abs(this.sx);
-      const ry = r / Math.abs(this.sy);
-      const cx = corner.x - Math.sign(corner.x) * rx;
-      const cy = corner.y - Math.sign(corner.y) * ry;
-      // Corner 0 starts on the left side (π); each next one a quarter on.
-      const start = Math.PI * (1 + i / 2);
-      return Array.from({ length: CORNER_SEGMENTS + 1 }, (_, s) => {
-        const a = start + ((s / CORNER_SEGMENTS) * Math.PI) / 2;
-        return { x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) };
-      });
-    });
-  }
-
-  // Outline of `clip` (board px) in local units, clockwise from its
-  // top-left, so elliptical where the image is stretched.
-  private localOutline(clip: RoundedRect): Point[] {
-    const points = roundedOutline(clip).map((p) => this.toLocal(p));
-    // A flip turns it counterclockwise.
-    return this.sx * this.sy < 0 ? points.reverse() : points;
   }
 
   // Whole image's corners in local units, clockwise from its top-left.
@@ -471,32 +323,10 @@ export class BoardImage {
     };
   }
 
-  // Frame corners in world coordinates, clockwise from top-left.
-  corners(): Point[] {
-    return this.frameCorners().map((p) => this.toWorld(p));
-  }
-
-  // Frame outline in world coordinates, clockwise from top-left, with the
-  // corners rounded.
-  outline(): Point[] {
-    return this.roundedFrame().map((p) => this.toWorld(p));
-  }
-
   // Axis-aligned box around what is drawn, in world coordinates.
-  bounds() {
+  override bounds() {
     const local = this.showWhole ? this.contentCorners() : this.frameCorners();
     return boundsOf(local.map((p) => this.toWorld(p)));
-  }
-
-  // Whether the world point (x, y) is inside the frame, and not where its
-  // groups cut it off (see `groupClips`).
-  contains(x: number, y: number) {
-    const p = this.toLocal({ x, y });
-    return (
-      Math.abs(p.x) <= this.frame.width / 2 &&
-      Math.abs(p.y) <= this.frame.height / 2 &&
-      this.groupClips.every((clip) => inRoundedRect(clip, { x, y }))
-    );
   }
 
   // Whether a variant, or the placeholder's icon, is still loading; it

@@ -1,10 +1,10 @@
-import type { BoardImage } from "./board-image";
+import type { BoardItem } from "./board-item";
 import { boundsOf, type Rect } from "./geometry";
 
 // An item that moves and scales as a whole: an image, or a group with the
 // images in it at any depth.
 export interface Block {
-  images: BoardImage[];
+  images: BoardItem[];
   // A group's frame (see groupFrames); null for an image.
   frame: Rect | null;
   // For a group: how far its frame reaches past each image, above and
@@ -14,7 +14,7 @@ export interface Block {
 }
 
 // Axis-aligned box around what the images draw.
-export function blockBounds(images: BoardImage[]) {
+export function blockBounds(images: BoardItem[]) {
   return boundsOf(
     images.flatMap((image) => {
       const { left, top, right, bottom } = image.bounds();
@@ -29,7 +29,7 @@ export function blockBounds(images: BoardImage[]) {
 // As in Figma: mirrors the items as a whole, left to right, across the
 // vertical line through the center of their bounding box. Images swap sides
 // and rotated ones turn the other way, so the box stays put.
-export function flipItems(items: BoardImage[]) {
+export function flipItems(items: BoardItem[]) {
   const box = boundsOf(items.flatMap((item) => item.corners()));
   const centerX = (box.left + box.right) / 2;
   for (const image of items) {

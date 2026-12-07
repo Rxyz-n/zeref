@@ -28,9 +28,21 @@ export function ItemContextMenu({ at }: ItemContextMenuProps) {
   const hasSelectedGroup = useBoardStore(selectHasSelectedGroup);
   const canPaste = useBoardStore((s) => s.canPaste);
   const selectedCount = useBoardStore((s) => s.selectedCount);
+  const selectedText = useBoardStore((s) => s.selectedText);
 
   return (
     <>
+      {selectedText && (
+        <>
+          <ContextMenuItem onSelect={() => canvas?.editText()}>
+            {t("toolbar.editText")}
+            <ContextMenuShortcut>
+              {formatShortcut(SHORTCUTS.editText)}
+            </ContextMenuShortcut>
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+        </>
+      )}
       <ContextMenuItem onSelect={() => canvas?.copy()}>
         {t("toolbar.copy")}
         <ContextMenuShortcut>

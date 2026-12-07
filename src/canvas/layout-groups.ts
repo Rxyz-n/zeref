@@ -1,5 +1,6 @@
 import { flowRows } from "./arrange";
-import type { BoardImage } from "./board-image";
+import type { BoardItem } from "./board-item";
+import { BoardText } from "./board-text";
 import { boundsOfRects, type Point, type Rect } from "./geometry";
 import {
   ancestorsOf,
@@ -36,7 +37,7 @@ interface Placed {
   top: number;
   boxes: Map<string, Rect>;
   inner: Map<string, Rect>;
-  scales: Map<BoardImage, number>;
+  scales: Map<BoardItem, number>;
 }
 
 // Keeps the layout groups' children in rows (see GroupLayout). `relayout`
@@ -45,15 +46,15 @@ interface Placed {
 // it was last laid out (`remember`), at the top-left of its rows, inside
 // its padding; moved as a whole, it stays where it was moved to; scaled as
 // a whole, its gaps scale too, and its padding stays.
-export function createLayouts(images: BoardImage[], groups: Groups) {
+export function createLayouts(images: BoardItem[], groups: Groups) {
   let placed = new Map<string, Placed>();
   // Images `relayout` moved and where they were before, until the caller
   // takes them to slide them there.
-  let moved = new Map<BoardImage, ItemPose>();
+  let moved = new Map<BoardItem, ItemPose>();
 
   // Images of each layout group's children: by group id, then child id.
   const blocksOf = () => {
-    const blocks = new Map<string, Map<string, BoardImage[]>>();
+    const blocks = new Map<string, Map<string, BoardItem[]>>();
     for (const image of images) {
       let child = image.id;
       for (const id of ancestorsOf(image.parentId, groups)) {
@@ -72,7 +73,7 @@ export function createLayouts(images: BoardImage[], groups: Groups) {
 
   // Box of a child of a layout group, from its images: a group's frame (see
   // groupFrames), an image's own box.
-  const boxOf = (child: string, list: BoardImage[]) =>
+  const boxOf = (child: string, list: BoardItem[]) =>
     groups.has(child)
       ? groupFrames(list, groups).get(child)!
       : blockBounds(list);
@@ -133,7 +134,7 @@ export function createLayouts(images: BoardImage[], groups: Groups) {
   };
 
   // Moves an image by (dx, dy), keeping where it was first for `moved`.
-  const shift = (image: BoardImage, dx: number, dy: number) => {
+  const shift = (image: BoardItem, dx: number, dy: number) => {
     if (!dx && !dy) return;
     if (!moved.has(image)) moved.set(image, poseOf(image));
     image.x += dx;
@@ -186,7 +187,7 @@ export function createLayouts(images: BoardImage[], groups: Groups) {
   const anchorOf = (
     id: string,
     order: string[],
-    children: Map<string, BoardImage[]>,
+    children: Map<string, BoardItem[]>,
     boxes: Map<string, Rect>,
     inner: Map<string, Rect>,
     before: Placed | undefined,
@@ -207,9 +208,7 @@ export function createLayouts(images: BoardImage[], groups: Groups) {
       } else {
         // NaN, which matches no scale, when its images are all new.
         const image = children.get(child)!.find((i) => before.scales.has(i));
-        const own = image
-          ? Math.abs(image.sx) / before.scales.get(image)!
-          : NaN;
+        const own = image ? scaleOf(image) / before.scales.get(image)! : NaN;
         scales.push({ x: sx, y: sy, own });
       }
     }
@@ -282,9 +281,7 @@ export function createLayouts(images: BoardImage[], groups: Groups) {
           [...children].map(([child, list]) => [child, blockBounds(list)]),
         );
         const scales = new Map(
-          [...children.values()]
-            .flat()
-            .map((image) => [image, Math.abs(image.sx)]),
+          [...children.values()].flat().map((image) => [image, scaleOf(image)]),
         );
         const { left, top } = boundsOfRects(boxes.values());
         placed.set(id, { left, top, boxes, inner, scales });
@@ -328,7 +325,7 @@ export function createLayouts(images: BoardImage[], groups: Groups) {
     boxesOf: (id: string) => placed.get(id)?.boxes ?? new Map<string, Rect>(),
     // Images of each child of the layout group with `id`, by child id.
     childrenOf: (id: string) =>
-      blocksOf().get(id) ?? new Map<string, BoardImage[]>(),
+      blocksOf().get(id) ?? new Map<string, BoardItem[]>(),
   };
 }
 
@@ -369,4 +366,10 @@ function same(a: number, b: number) {
 // Within EPSILON of `size`, a length the two differ on.
 function near(a: number, b: number, size: number) {
   return Math.abs(a - b) <= EPSILON * Math.max(size, 1);
+}
+
+// What tells how much an item was scaled: its scale, or for text, which
+// keeps none, its frame's width.
+function scaleOf(item: BoardItem) {
+  return item instanceof BoardText ? item.width : Math.abs(item.sx);
 }

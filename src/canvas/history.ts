@@ -9,12 +9,14 @@ import {
   requireDocVersion,
 } from "@/storage/board-doc";
 
+import { BoardImage, type Content } from "./board-image";
+import type { BoardItem, ItemType, Radii } from "./board-item";
 import {
-  BoardImage,
-  type Content,
-  type ItemType,
-  type Radii,
-} from "./board-image";
+  BoardText,
+  type TextAlign,
+  type TextResize,
+  type TextVerticalAlign,
+} from "./board-text";
 import {
   childrenOf,
   NO_STYLE,
@@ -36,22 +38,40 @@ const MAX_STEPS = 100;
 const EDIT = Symbol("edit");
 const SETTINGS = Symbol("settings");
 
-// What undo and redo restore: transform, crop, corners, black and white,
-// opacity, and the group the item is in.
-interface EditState {
+// What undo and redo restore of every item: transform, frame, corners,
+// black and white, opacity, and the group the item is in.
+interface BaseEdits {
   x: number;
   y: number;
   sx: number;
   sy: number;
   rotation: number;
   frame: { width: number; height: number };
-  content: Content;
   radii: Radii;
   grayscale: boolean;
   opacity: number;
   // Null, or missing in older docs, at the root.
   parentId: string | null;
 }
+
+// Images and videos add their crop.
+interface ImageEdits extends BaseEdits {
+  content: Content;
+}
+
+// Text adds its letters and their style.
+interface TextEdits extends BaseEdits {
+  text: string;
+  resize: TextResize;
+  fontSize: number;
+  color: string;
+  // Null for none.
+  background: string | null;
+  align: TextAlign;
+  verticalAlign: TextVerticalAlign;
+}
+
+type EditState = ImageEdits | TextEdits;
 
 // Playback settings: saved and synced, but not undo steps. `position` is
 // the still frame's (see BoardImage.stillPosition).
@@ -63,14 +83,21 @@ interface SettingsState {
   position: number;
 }
 
-// An item in the board's Y.Doc: a Y.Map with a key per field, so edits of
-// different fields on two devices both keep once boards sync.
-interface ItemFields extends EditState, SettingsState {
-  type: ItemType;
+// An image or video in the board's Y.Doc: a Y.Map with a key per field, so
+// edits of different fields on two devices both keep once boards sync.
+interface ItemFields extends ImageEdits, SettingsState {
+  type: Exclude<ItemType, "text">;
   assetId: string;
   name: string;
   // Fractional index among the items of the same parent: they sort by it,
   // then by id.
+  z: string;
+}
+
+// A text item in the board's Y.Doc, as ItemFields.
+interface TextFields extends TextEdits {
+  type: "text";
+  name: string;
   z: string;
 }
 
@@ -111,19 +138,35 @@ const STYLE_KEYS = [
   "paddingY",
 ] as const;
 
-const EDIT_KEYS = [
+const BASE_KEYS = [
   "x",
   "y",
   "sx",
   "sy",
   "rotation",
   "frame",
-  "content",
   "radii",
   "grayscale",
   "opacity",
   "parentId",
 ] as const;
+const IMAGE_KEYS = [...BASE_KEYS, "content"] as const;
+const TEXT_KEYS = [
+  ...BASE_KEYS,
+  "text",
+  "resize",
+  "fontSize",
+  "color",
+  "background",
+  "align",
+  "verticalAlign",
+] as const;
+
+// Keys of `edits` that undo restores, as a record to read them by.
+const editKeys = (edits: EditState) =>
+  ("content" in edits ? IMAGE_KEYS : TEXT_KEYS) as readonly string[];
+const fieldOf = (edits: EditState, key: string) =>
+  (edits as unknown as Record<string, unknown>)[key];
 const SETTINGS_KEYS = ["loop", "speed", "muted", "volume", "position"] as const;
 
 // The board as last committed or synced: ids in z-order, with their edits,
@@ -134,19 +177,33 @@ interface Snapshot {
   groups: Map<string, Omit<Group, "id">>;
 }
 
-const editsOf = (image: BoardImage): EditState => ({
-  x: image.x,
-  y: image.y,
-  sx: image.sx,
-  sy: image.sy,
-  rotation: image.rotation,
-  frame: { ...image.frame },
-  content: { ...image.content },
-  radii: [...image.radii],
-  grayscale: image.grayscale,
-  opacity: image.opacity,
-  parentId: image.parentId,
-});
+const editsOf = (item: BoardItem): EditState => {
+  const base: BaseEdits = {
+    x: item.x,
+    y: item.y,
+    sx: item.sx,
+    sy: item.sy,
+    rotation: item.rotation,
+    frame: { ...item.frame },
+    radii: [...item.radii],
+    grayscale: item.grayscale,
+    opacity: item.opacity,
+    parentId: item.parentId,
+  };
+  if (!(item instanceof BoardText)) {
+    return { ...base, content: { ...(item as BoardImage).content } };
+  }
+  return {
+    ...base,
+    text: item.text,
+    resize: item.resize,
+    fontSize: item.fontSize,
+    color: item.color,
+    background: item.background,
+    align: item.align,
+    verticalAlign: item.verticalAlign,
+  };
+};
 
 const settingsOf = (image: BoardImage): SettingsState => ({
   loop: image.loop,
@@ -169,9 +226,9 @@ const sameValue = (a: unknown, b: unknown) =>
 export function createHistory(
   world: Container,
   // Shared with the canvas; changed in place on undo, redo and sync.
-  images: BoardImage[],
+  images: BoardItem[],
   groups: Groups,
-  selected: Set<BoardImage>,
+  selected: Set<BoardItem>,
   doc: Y.Doc,
   // The asset with `assetId`, or whether it is loading or missing from
   // storage; call `onStale` once one loading has loaded or turned out
@@ -200,7 +257,7 @@ export function createHistory(
     captureTimeout: Infinity,
   });
   // The board's images by id.
-  const byId = new Map<string, BoardImage>();
+  const byId = new Map<string, BoardItem>();
   // Board as of the last commit, undo, redo or sync.
   let current: Snapshot = { order: [], edits: new Map(), groups: new Map() };
   // Fractional index of each item, as of then.
@@ -214,7 +271,8 @@ export function createHistory(
   // What the items taken off the board used (see `itemRefs`), as saved:
   // undo and redo may bring them back.
   const removedRefs = new Set<string>();
-  const noteRemoved = (image: BoardImage) => {
+  const noteRemoved = (image: BoardItem) => {
+    if (!(image instanceof BoardImage)) return;
     const position = saved.get(image.id)?.position ?? 0;
     for (const ref of itemRefs(image.asset.id, position)) removedRefs.add(ref);
   };
@@ -332,29 +390,42 @@ export function createHistory(
         const edits = next.edits.get(id)!;
         const z = keys.get(id);
         if (!current.edits.has(id)) {
-          const settings = settingsOf(image);
-          const fields: ItemFields = {
-            type: image.type,
-            assetId: image.asset.id,
-            name: image.name,
-            z: z ?? zOf.get(id)!,
-            ...edits,
-            ...settings,
-          };
+          let fields: ItemFields | TextFields;
+          if (image instanceof BoardImage) {
+            const settings = settingsOf(image);
+            fields = {
+              type: image.type as ItemFields["type"],
+              assetId: image.asset.id,
+              name: image.name,
+              z: z ?? zOf.get(id)!,
+              ...(edits as ImageEdits),
+              ...settings,
+            };
+            saved.set(id, settings);
+          } else {
+            fields = {
+              type: "text",
+              name: image.name,
+              z: z ?? zOf.get(id)!,
+              ...(edits as TextEdits),
+            };
+            // An older app would read text as an image with no asset.
+            requireDocVersion(doc, 3);
+          }
           const added = new Y.Map<unknown>();
           for (const [key, value] of Object.entries(fields)) {
             added.set(key, value);
           }
           items.set(id, added);
-          saved.set(id, settings);
           continue;
         }
         const map = items.get(id);
         // Gone from the doc; the next sync takes it off.
         if (!map) continue;
         const before = current.edits.get(id)!;
-        for (const key of EDIT_KEYS) {
-          if (!sameValue(before[key], edits[key])) map.set(key, edits[key]);
+        for (const key of editKeys(edits)) {
+          const value = fieldOf(edits, key);
+          if (!sameValue(fieldOf(before, key), value)) map.set(key, value);
         }
         if (z !== undefined) map.set("z", z);
       }
@@ -379,7 +450,7 @@ export function createHistory(
   // Ends a commit or amend: labels the step with the images to select on
   // undo and redo, drops it when the board is back as before it, and keeps
   // at most MAX_STEPS. Returns whether it dropped the step.
-  const endStep = (targets?: Iterable<BoardImage>) => {
+  const endStep = (targets?: Iterable<BoardItem>) => {
     const { undoStack } = undoManager;
     if (targets) {
       undoStack.at(-1)?.meta.set(
@@ -398,6 +469,42 @@ export function createHistory(
     if (undoStack.length > MAX_STEPS) undoStack.shift();
     changed();
     return dropped;
+  };
+
+  // The text item `id`, made or updated from its doc fields.
+  const syncText = (
+    id: string,
+    fields: TextFields,
+    parentId: string | null,
+  ) => {
+    let text = byId.get(id) as BoardText | undefined;
+    const isNew = !text;
+    if (!text) {
+      text = new BoardText(fields.text, fields.fontSize, fields.name, id);
+      byId.set(id, text);
+    }
+    Object.assign(text, {
+      x: fields.x,
+      y: fields.y,
+      sx: fields.sx,
+      sy: fields.sy,
+      rotation: fields.rotation,
+      frame: { ...fields.frame },
+      radii: [...fields.radii],
+      grayscale: fields.grayscale,
+      opacity: fields.opacity,
+      name: fields.name,
+      parentId,
+      text: fields.text,
+      resize: fields.resize,
+      fontSize: fields.fontSize,
+      color: fields.color,
+      background: fields.background ?? null,
+      align: fields.align,
+      verticalAlign: fields.verticalAlign,
+    });
+    if (isNew) void text.init();
+    return text;
   };
 
   // Brings the images up to date with the doc: adds, removes, reorders and
@@ -423,7 +530,7 @@ export function createHistory(
       if (list) list.push(entry);
       else children.set(parent, [entry]);
     }
-    const entries: { id: string; fields: ItemFields }[] = [];
+    const entries: { id: string; fields: ItemFields | TextFields }[] = [];
     groups.clear();
     const walk = (parent: string | null) => {
       const list = (children.get(parent) ?? []).sort((a, b) =>
@@ -456,9 +563,13 @@ export function createHistory(
       saved.delete(image.id);
       image.destroy();
     }
-    const next: BoardImage[] = [];
+    const next: BoardItem[] = [];
     for (const { id, fields } of entries) {
-      let image = byId.get(id);
+      if (fields.type === "text") {
+        next.push(syncText(id, fields, parents.get(id)!));
+        continue;
+      }
+      let image = byId.get(id) as BoardImage | undefined;
       const isNew = !image;
       // Its asset, while it has none yet: loaded since, loading or missing.
       const asset = !image || image.isPending ? assetOf(fields.assetId) : null;
@@ -567,9 +678,13 @@ export function createHistory(
     // Records the board's changes since the last commit as one step, if
     // there are any. `targets` defaults to the selection. Returns whether a
     // step was added.
-    commit(targets: Iterable<BoardImage> = selected) {
+    commit(targets: Iterable<BoardItem> = selected) {
       tidyGroups();
+      // Text keeps no scale: before laying out, which goes by the frames,
+      // and after, which may scale them.
+      for (const image of images) image.settle();
       beforeCommit();
+      for (const image of images) image.settle();
       const next = capture();
       if (isSame(current, next)) return false;
       undoManager.stopCapturing();
@@ -586,7 +701,11 @@ export function createHistory(
     amend() {
       if (!undoManager.undoStack.length) return false;
       tidyGroups();
+      // Text keeps no scale: before laying out, which goes by the frames,
+      // and after, which may scale them.
+      for (const image of images) image.settle();
       beforeCommit();
+      for (const image of images) image.settle();
       const next = capture();
       if (isSame(current, next)) return true;
       write(next);
@@ -607,6 +726,7 @@ export function createHistory(
       // Still frames items moved off, as [asset id, position].
       const replaced: [string, number][] = [];
       for (const image of images) {
+        if (!(image instanceof BoardImage)) continue;
         const before = saved.get(image.id);
         const map = items.get(image.id);
         // Not committed yet.
@@ -751,6 +871,8 @@ function isSame(a: Snapshot, b: Snapshot) {
     if (id !== b.order[i]) return false;
     const s = a.edits.get(id)!;
     const t = b.edits.get(id)!;
-    return EDIT_KEYS.every((key) => sameValue(s[key], t[key]));
+    return editKeys(s).every((key) =>
+      sameValue(fieldOf(s, key), fieldOf(t, key)),
+    );
   });
 }

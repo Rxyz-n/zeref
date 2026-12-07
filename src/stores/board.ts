@@ -1,6 +1,12 @@
 import { create } from "zustand";
 
-import type { BoardCanvas, LayerItem, Playback, SelectedGroup } from "@/canvas";
+import type {
+  BoardCanvas,
+  LayerItem,
+  Playback,
+  SelectedGroup,
+  SelectedText,
+} from "@/canvas";
 import { DEFAULT_GRID, type GridConfig } from "@/lib/grid";
 import { DEFAULT_BOARD_NAME } from "@/storage/board-doc";
 
@@ -50,6 +56,10 @@ interface BoardState {
   // The group selected whole, alone, for the group bar. Written by the
   // canvas.
   selectedGroup: SelectedGroup | null;
+  // The text selected alone, for the text bar. Written by the canvas.
+  selectedText: SelectedText | null;
+  // Whether the text tool is on. Written by the canvas.
+  textTool: boolean;
   rename: (name: string) => void;
   updateGrid: (patch: Partial<GridConfig>) => void;
   toggleFlip: () => void;
@@ -76,6 +86,8 @@ export const useBoardStore = create<BoardState>()((set) => ({
   gapInput: null,
   playback: null,
   selectedGroup: null,
+  selectedText: null,
+  textTool: false,
   rename: (name) => set({ name }),
   updateGrid: (patch) => set((s) => ({ grid: { ...s.grid, ...patch } })),
   toggleFlip: () => set((s) => ({ flipped: !s.flipped })),

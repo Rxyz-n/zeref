@@ -1,6 +1,6 @@
 import type { Container, Graphics } from "pixi.js";
 
-import type { BoardImage } from "./board-image";
+import type { BoardItem } from "./board-item";
 import { boundsOf, intersects, type Point, type Rect } from "./geometry";
 import { ancestorsOf, groupFrames, type Groups } from "./groups";
 import { zoomOf } from "./viewport";
@@ -31,9 +31,9 @@ export interface Guide {
 // image moves or changes with the drag: it isn't snapped to, but the items
 // in it are.
 export function snapTargets(
-  images: BoardImage[],
+  images: BoardItem[],
   groups: Groups,
-  selected: Set<BoardImage>,
+  selected: Set<BoardItem>,
   world: Container,
   screen: { width: number; height: number },
 ): Rect[] {

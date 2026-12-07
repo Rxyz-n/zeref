@@ -44,7 +44,11 @@ export function CanvasContextMenu({
         >
           {children}
         </ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent
+          // The board takes no focus to return to, and "Edit Text" has just
+          // focused the text's field, which taking focus back would close.
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
           {target.onItem ? (
             <ItemContextMenu at={target.at} />
           ) : (

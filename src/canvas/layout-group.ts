@@ -6,7 +6,7 @@ import { matchesShortcut, SHORTCUTS } from "@/lib/shortcuts";
 
 import { flowRows, gapOf } from "./arrange";
 import type { AutoPan } from "./auto-pan";
-import type { BoardImage } from "./board-image";
+import type { BoardItem } from "./board-item";
 import { claim, isClaimed } from "./claim";
 import type { Point, Rect } from "./geometry";
 import {
@@ -88,9 +88,9 @@ export interface LayoutPicker {
   // Group an item is directly in; null at the root.
   parentOf: (id: string) => string | null;
   // Item a click without keys on the image picks.
-  itemAt: (image: BoardImage) => string;
+  itemAt: (image: BoardItem) => string;
   // Selected item the selected image is in.
-  selectedItemOf: (image: BoardImage) => string;
+  selectedItemOf: (image: BoardItem) => string;
   // Selects exactly these items.
   select: (ids: string[]) => void;
 }
@@ -112,9 +112,9 @@ export interface LayoutPicker {
 export function setupLayoutGroups(
   host: HTMLElement,
   world: Container,
-  images: BoardImage[],
+  images: BoardItem[],
   groups: Groups,
-  selected: Set<BoardImage>,
+  selected: Set<BoardItem>,
   overlay: Graphics,
   layouts: Layouts,
   itemTween: ItemTween,
@@ -151,7 +151,7 @@ export function setupLayoutGroups(
         start: Point;
         moved: boolean;
         // Where the group's images were at the press.
-        origins: Map<BoardImage, Point>;
+        origins: Map<BoardItem, Point>;
         // Order with the child at the insertion point, and its rows.
         order: string[];
         rows: RowLayout;
@@ -163,7 +163,7 @@ export function setupLayoutGroups(
     | {
         type: "resize";
         id: string;
-        origins: Map<BoardImage, Point>;
+        origins: Map<BoardItem, Point>;
         // Side that follows the pointer; switches to the opposite one past
         // the middle of the smallest frame.
         side: Side;
@@ -183,7 +183,7 @@ export function setupLayoutGroups(
     | {
         type: "gap";
         id: string;
-        origins: Map<BoardImage, Point>;
+        origins: Map<BoardItem, Point>;
         // Index in gapsOf, which stays the same while the gap changes.
         index: number;
         axis: "x" | "y";
@@ -287,7 +287,7 @@ export function setupLayoutGroups(
   // `animate`: puts them there at once, to follow the pointer.
   const place = (
     id: string,
-    origins: Map<BoardImage, Point>,
+    origins: Map<BoardItem, Point>,
     rows: RowLayout,
     skip: string | null = null,
     animate = true,

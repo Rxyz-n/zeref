@@ -22,6 +22,7 @@ import { GapInput } from "@/components/widget/gap-input";
 import { GroupStyleBar } from "@/components/widget/group-style-bar";
 import { GifPlaybackBar } from "@/components/widget/playback/gif-playback-bar";
 import { VideoPlaybackBar } from "@/components/widget/playback/video-playback-bar";
+import { TextStyleBar } from "@/components/widget/text-style-bar";
 import { showUploadToast } from "@/components/widget/upload/upload-toast";
 import { isMediaType } from "@/lib/dom";
 import { DEFAULT_GRID } from "@/lib/grid";
@@ -164,7 +165,10 @@ export default function BoardPage() {
         return;
       }
       const assetIds = new Set(
-        boardMedia(doc).map((item) => item.get("assetId") as string),
+        boardMedia(doc).flatMap((item) =>
+          // Text uses no asset.
+          item.get("type") === "text" ? [] : [item.get("assetId") as string],
+        ),
       );
       const assets = new Map<string, ImageAsset>();
       const [view, board] = await Promise.all([
@@ -242,6 +246,9 @@ export default function BoardPage() {
           onPlaybackChange: (playback) => useBoardStore.setState({ playback }),
           onSelectedGroupChange: (selectedGroup) =>
             useBoardStore.setState({ selectedGroup }),
+          onSelectedTextChange: (selectedText) =>
+            useBoardStore.setState({ selectedText }),
+          onTextToolChange: (textTool) => useBoardStore.setState({ textTool }),
           onPasteFiles: (files, at) => addFiles(files, at),
           onCameraChange: (next) => {
             pendingCamera = next;
@@ -390,6 +397,7 @@ export default function BoardPage() {
       <GifPlaybackBar />
       <VideoPlaybackBar />
       <GroupStyleBar />
+      <TextStyleBar />
       {dragging && (
         <div className="pointer-events-none fixed inset-3 z-50 grid place-items-center rounded-xl border-2 border-dashed border-iris-400 bg-iris-500/10 text-[1.0625rem] font-medium text-zinc-100">
           {t("board.dropToAdd")}

@@ -1,6 +1,6 @@
 import { AlphaFilter, Container, Graphics } from "pixi.js";
 
-import type { BoardImage } from "./board-image";
+import type { BoardItem } from "./board-item";
 import {
   clipToConvex,
   roundedOutline,
@@ -123,7 +123,7 @@ export function createGroupLayers(world: Container) {
   // dragged in its layout group, is drawn above everything, straight in
   // `world`, each faded by its groups on its own and not cut by them; so
   // are the backgrounds of groups with only such images.
-  const update = (images: BoardImage[], groups: Groups, top: BoardImage[]) => {
+  const update = (images: BoardItem[], groups: Groups, top: BoardItem[]) => {
     const above = new Set(top);
     const frames = groupFrames(images, groups);
     // Groups whose background is placed.

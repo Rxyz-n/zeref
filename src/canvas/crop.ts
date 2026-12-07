@@ -1,6 +1,7 @@
 import type { Container, Graphics } from "pixi.js";
 
-import type { BoardImage, Content } from "./board-image";
+import { BoardImage, type Content } from "./board-image";
+import type { BoardItem } from "./board-item";
 import { claim, isClaimed } from "./claim";
 import { boundsOf, clipPolygon, type Point, type Rect } from "./geometry";
 import { snapToGrid, type GridSnap } from "./grid";
@@ -69,9 +70,9 @@ const CORNER_HIT = 10;
 export function setupCrop(
   host: HTMLElement,
   world: Container,
-  images: BoardImage[],
+  images: BoardItem[],
   groups: Groups,
-  selected: Set<BoardImage>,
+  selected: Set<BoardItem>,
   overlay: Graphics,
   commit: () => void,
   gridSnap: GridSnap,
@@ -221,8 +222,10 @@ export function setupCrop(
       if (editing || selected.size !== 1) return;
       const [image] = selected;
       const p = pointerWorld(e);
-      // A pending image has no asset to crop (see BoardImage.pending).
-      if (image.contains(p.x, p.y) && !image.isPending) start(image);
+      // Only images and videos crop. A pending image has no asset to crop
+      // (see BoardImage.pending).
+      if (!(image instanceof BoardImage) || image.isPending) return;
+      if (image.contains(p.x, p.y)) start(image);
     },
     { signal },
   );

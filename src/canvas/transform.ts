@@ -3,7 +3,8 @@ import type { Container, Graphics } from "pixi.js";
 import i18n from "@/lib/i18n";
 
 import type { AutoPan } from "./auto-pan";
-import type { BoardImage, Radii } from "./board-image";
+import type { BoardItem, Radii } from "./board-item";
+import { BoardText, type TextResize } from "./board-text";
 import { claim, isClaimed } from "./claim";
 import { boundsOf, rectCorners, type Point, type Rect } from "./geometry";
 import { snapToGrid, type GridSnap } from "./grid";
@@ -32,6 +33,9 @@ export const EDGE_HIT = 4;
 // Edges can't be dragged when a side is shorter than this on screen, so
 // small images stay easy to select and move.
 const MIN_SIDE_FOR_EDGES = 44;
+// Text alone keeps its sides down to this, in screen px: a line of text is
+// shorter than the above, and its sides are how it wraps.
+const MIN_SIDE_FOR_TEXT_EDGES = 12;
 // Smallest frame side one drag can leave, in board px. Past it the frame
 // flips instead of vanishing.
 const MIN_SIDE = 1;
@@ -64,6 +68,10 @@ interface Origin {
   sx: number;
   sy: number;
   rotation: number;
+  // Text only: scaling changes its frame and how it sizes (see
+  // BoardText.settle), from these each time.
+  frame: { width: number; height: number };
+  resize?: TextResize;
 }
 
 // Figma-style transform frame around the selection. One image: its own
@@ -95,10 +103,10 @@ interface Origin {
 export function setupTransform(
   host: HTMLElement,
   world: Container,
-  images: BoardImage[],
+  images: BoardItem[],
   groups: Groups,
   // Shared with setupSelection, which changes it.
-  selected: Set<BoardImage>,
+  selected: Set<BoardItem>,
   overlay: Graphics,
   commit: () => void,
   autoPan: AutoPan,
@@ -116,7 +124,7 @@ export function setupTransform(
   let drag:
     | {
         type: "corner" | "edge";
-        origins: Map<BoardImage, Origin>;
+        origins: Map<BoardItem, Origin>;
         // World points: the dragged handle, the one across from it, and the
         // frame center, on the box around the images, inside the padding.
         handle: Point;
@@ -140,7 +148,7 @@ export function setupTransform(
       }
     | {
         type: "rotate";
-        origins: Map<BoardImage, Origin>;
+        origins: Map<BoardItem, Origin>;
         center: Point;
         // Pointer angle around the center at the press.
         startAngle: number;
@@ -150,7 +158,7 @@ export function setupTransform(
       }
     | {
         type: "radius";
-        image: BoardImage;
+        image: BoardItem;
         // Frame corner being dragged.
         index: number;
         // Radii as drawn at the press.
@@ -217,11 +225,11 @@ export function setupTransform(
       const next = corners[(i + 1) % 4];
       return Math.hypot(next.x - corners[i].x, next.y - corners[i].y);
     };
-    if (
-      !layout &&
-      side(0) > MIN_SIDE_FOR_EDGES &&
-      side(1) > MIN_SIDE_FOR_EDGES
-    ) {
+    const minSide =
+      isSingleLeaf() && [...selected][0] instanceof BoardText
+        ? MIN_SIDE_FOR_TEXT_EDGES
+        : MIN_SIDE_FOR_EDGES;
+    if (!layout && side(0) > minSide && side(1) > minSide) {
       corners.forEach((at, index) => {
         const to = corners[(index + 1) % 4];
         handles.push({
@@ -244,9 +252,11 @@ export function setupTransform(
     });
 
     // Last, so they win over the rest: they never overlap other handles.
+    // Text rounds only its background.
     const [image] = selected;
     if (
       isSingleLeaf() &&
+      (!(image instanceof BoardText) || image.background !== null) &&
       side(0) >= MIN_SIDE_FOR_RADIUS &&
       side(1) >= MIN_SIDE_FOR_RADIUS
     ) {
@@ -307,7 +317,15 @@ export function setupTransform(
       const origins = new Map(
         [...selected].map((i) => [
           i,
-          { x: i.x, y: i.y, sx: i.sx, sy: i.sy, rotation: i.rotation },
+          {
+            x: i.x,
+            y: i.y,
+            sx: i.sx,
+            sy: i.sy,
+            rotation: i.rotation,
+            frame: { ...i.frame },
+            resize: i instanceof BoardText ? i.resize : undefined,
+          },
         ]),
       );
       const frame = getFrame();
@@ -524,7 +542,14 @@ export function setupTransform(
       },
     );
     for (const [image, o] of drag.origins) {
+      if (image instanceof BoardText) {
+        image.frame = { ...o.frame };
+        image.resize = o.resize!;
+      }
       scaleImage(image, o, anchor, drag.rotation, kx, ky);
+      // Text takes the scale as its frame, at once, so its lines wrap and
+      // its height fits as it goes.
+      image.settle();
     }
     drag.guides = alignmentGuides(selectionFrame(), targets);
   };
@@ -610,6 +635,12 @@ export function setupTransform(
     hide: () => (label.hidden = true),
     // Whether the screen point is on a handle, where the cursor shows it.
     isOverHandle: (point: Point) => handleAt(point) !== null,
+    // The frame's side under the screen point, from its top clockwise, or
+    // null when none is there.
+    edgeAt: (point: Point) => {
+      const handle = handleAt(point);
+      return handle?.type === "edge" ? handle.index : null;
+    },
   };
 }
 
@@ -638,7 +669,7 @@ export function drawSquare(overlay: Graphics, at: Point, angle: number) {
 // turned against the frame can't take that exactly without skewing; they
 // get the closest rotation and scale instead.
 function scaleImage(
-  image: BoardImage,
+  image: BoardItem,
   origin: Origin,
   anchor: Point,
   rotation: number,

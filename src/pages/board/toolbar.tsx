@@ -2,6 +2,7 @@ import { Contrast as IconGrayscale } from "pulsoicon-react/icons/contrast";
 import { Minus as IconSubtract } from "pulsoicon-react/icons/minus";
 import { Plus as IconAdd } from "pulsoicon-react/icons/plus";
 import { TrianglesCenterlineDashedHorizontal as IconFlip } from "pulsoicon-react/icons/triangles-centerline-dashed-horizontal";
+import { Type as IconText } from "pulsoicon-react/icons/type";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -28,6 +29,7 @@ export function Toolbar({ onUploadFiles }: ToolbarProps) {
   const flipped = useBoardStore((s) => s.flipped);
   const toggleFlip = useBoardStore((s) => s.toggleFlip);
   const grayscale = useBoardStore((s) => s.grayscale);
+  const textTool = useBoardStore((s) => s.textTool);
 
   // Flips the canvas or toggles black and white.
   useEffect(() => {
@@ -87,6 +89,15 @@ export function Toolbar({ onUploadFiles }: ToolbarProps) {
         onClick={() => canvas?.toggleGrayscale()}
       >
         <IconGrayscale animated={false} solid={grayscale} />
+      </ToolbarButton>
+      <ToolbarButton
+        tooltip={t("toolbar.textTool")}
+        shortcut={formatShortcut(SHORTCUTS.textTool)}
+        active={textTool}
+        aria-pressed={textTool}
+        onClick={() => canvas?.setTextTool(!textTool)}
+      >
+        <IconText animated={false} solid={textTool} />
       </ToolbarButton>
       <GridPopover />
     </div>

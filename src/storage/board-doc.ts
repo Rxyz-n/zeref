@@ -23,7 +23,7 @@ export function boardItems(doc: Y.Doc) {
   return doc.getMap<Y.Map<unknown>>("items");
 }
 
-// The board's items but groups: images and videos.
+// The board's items but groups: images, videos and text.
 export function boardMedia(doc: Y.Doc) {
   return [...boardItems(doc).values()].filter(
     (item) => item.get("type") !== "group",
@@ -40,6 +40,8 @@ export function itemRefs(assetId: string, position: number) {
 export function boardRefs(doc: Y.Doc) {
   const refs = new Set<string>();
   for (const item of boardMedia(doc)) {
+    // Text uses no asset.
+    if (item.get("type") === "text") continue;
     const assetId = item.get("assetId") as string;
     for (const ref of itemRefs(assetId, item.get("position") as number)) {
       refs.add(ref);
@@ -58,9 +60,9 @@ export function boardSettings(doc: Y.Doc) {
 // a newer app are not opened: this one could misread them. Edits from a
 // device still on an older app can arrive after a migration ran, so a
 // migration runs on every open and handles old fields wherever they are.
-// Version 2 added groups; a doc is marked so once it has one, so boards
-// without groups still open on an older app.
-export const DOC_VERSION = 2;
+// Version 2 added groups, version 3 text; a doc is marked so once it has
+// one, so boards without them still open on an older app.
+export const DOC_VERSION = 3;
 
 export function docVersion(doc: Y.Doc) {
   return (boardSettings(doc).get("version") as number | undefined) ?? 1;

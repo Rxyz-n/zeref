@@ -96,6 +96,9 @@ export const SHORTCUTS = {
     ]).flat(),
     text: "0-9",
   },
+  // As in Figma: the text tool, and editing the selected text.
+  textTool: { keys: ["KeyT"], text: "T" },
+  editText: { keys: ["Enter"], text: "Enter", macText: "↩" },
   // As in Photoshop.
   toggleGrid: { keys: ["Quote"], mod: true, text: "'" },
   toggleSnap: { keys: ["Semicolon"], mod: true, shift: true, text: ";" },

@@ -1,5 +1,8 @@
-import type { BoardImage } from "./board-image";
-import type { RoundedRect } from "./geometry";
+import { BoardImage } from "./board-image";
+import type { BoardItem } from "./board-item";
+import { BoardText } from "./board-text";
+import { boundsOfRects, type RoundedRect } from "./geometry";
+import { grayscaleColor } from "./grayscale";
 import {
   ancestorsOf,
   boundsWithFrames,
@@ -11,26 +14,32 @@ import {
   type Groups,
 } from "./groups";
 import { VARIANT_SIDE } from "./image-asset";
+import { LINE_HEIGHT, textFont } from "./text-layout";
 
 // Long side of a board's thumbnail, in px.
 const THUMB_SIDE = 400;
 // zinc-900, the board's background.
 const BACKGROUND = "#18181e";
 
-// A WebP of every image, fitted into THUMB_SIDE, for the home page; null
+// A WebP of every item, fitted into THUMB_SIDE, for the home page; null
 // with no images. Drawn with Canvas 2D from the stored variants, so it
 // needs no GPU state and works off screen. Reads the images at once: they
 // may change or be destroyed while it decodes.
-export async function renderThumbnail(images: BoardImage[], groups: Groups) {
+export async function renderThumbnail(images: BoardItem[], groups: Groups) {
   if (!images.length) return null;
-  const box = boundsWithFrames(images, groups);
+  // Letters overflowing a fixed text frame show too.
+  const box = boundsOfRects([
+    boundsWithFrames(images, groups),
+    ...images.flatMap((item) =>
+      item instanceof BoardText ? [item.drawnBounds()] : [],
+    ),
+  ]);
   const scale =
     THUMB_SIDE / Math.max(box.right - box.left, box.bottom - box.top);
   const frames = groupFrames(images, groups);
   // Groups whose background is drawn before an image.
   const placed = new Set<string>();
   const items = images.map((image) => {
-    const { asset, content } = image;
     // Backgrounds and borders of the groups this is the lowest image of,
     // outermost first, faded on their own.
     const backs = [];
@@ -46,6 +55,30 @@ export async function renderThumbnail(images: BoardImage[], groups: Groups) {
         clips: groupClips(parentId, groups, frames),
       });
     }
+    if (image instanceof BoardText) {
+      const color = (c: string) => (image.grayscale ? grayscaleColor(c) : c);
+      const note = {
+        clips: groupClips(image.parentId, groups, frames),
+        x: image.x,
+        y: image.y,
+        sx: Math.sign(image.sx),
+        sy: Math.sign(image.sy),
+        rotation: image.rotation,
+        width: image.width,
+        height: image.height,
+        radii: image.cornerRadii(),
+        background: image.background && color(image.background),
+        color: color(image.color),
+        lines: image.lines(),
+        top: image.blockTop(),
+        fontSize: image.fontSize,
+        align: image.align,
+        opacity: image.opacity * groupOpacity(image.parentId, groups),
+      };
+      return { backs, picture: null, note };
+    }
+    if (!(image instanceof BoardImage)) return { backs, picture: null };
+    const { asset, content } = image;
     // Px its long side covers on the thumbnail.
     const side =
       Math.max(
@@ -53,8 +86,7 @@ export async function renderThumbnail(images: BoardImage[], groups: Groups) {
         asset.height * Math.abs(image.sy * content.sy),
       ) * scale;
     const blobs = image.stillBlobs;
-    return {
-      backs,
+    const picture = {
       clips: groupClips(image.parentId, groups, frames),
       blob: side <= VARIANT_SIDE.micro ? blobs.micro : blobs.thumb,
       width: asset.width,
@@ -71,6 +103,7 @@ export async function renderThumbnail(images: BoardImage[], groups: Groups) {
       // Faded on its own: close enough at this size.
       opacity: image.opacity * groupOpacity(image.parentId, groups),
     };
+    return { backs, picture };
   });
 
   const canvas = new OffscreenCanvas(
@@ -97,8 +130,8 @@ export async function renderThumbnail(images: BoardImage[], groups: Groups) {
       context.clip();
     }
   };
-  for (const item of items) {
-    for (const { style, frame, opacity, clips } of item.backs) {
+  for (const { backs, picture: item, note } of items) {
+    for (const { style, frame, opacity, clips } of backs) {
       context.save();
       clipTo(clips);
       const { radius, border } = styleShapes(style, frame);
@@ -131,6 +164,43 @@ export async function renderThumbnail(images: BoardImage[], groups: Groups) {
       }
       context.restore();
     }
+    if (note) {
+      context.save();
+      clipTo(note.clips);
+      context.translate(note.x, note.y);
+      context.rotate(note.rotation);
+      context.scale(note.sx, note.sy);
+      context.globalAlpha = note.opacity;
+      if (note.background) {
+        context.fillStyle = note.background;
+        context.beginPath();
+        context.roundRect(
+          -note.width / 2,
+          -note.height / 2,
+          note.width,
+          note.height,
+          note.radii,
+        );
+        context.fill();
+      }
+      // Baselines where CSS puts them: the font's ascent and descent
+      // centered in each line.
+      context.font = textFont(note.fontSize);
+      context.fillStyle = note.color;
+      context.textAlign = note.align;
+      const metrics = context.measureText("Hg");
+      const line = note.fontSize * LINE_HEIGHT;
+      const baseline =
+        line / 2 +
+        (metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2;
+      const x = { left: -0.5, center: 0, right: 0.5 }[note.align] * note.width;
+      note.lines.forEach((text, i) =>
+        context.fillText(text, x, note.top + i * line + baseline),
+      );
+      context.restore();
+      continue;
+    }
+    if (!item) continue;
     let bitmap: ImageBitmap;
     try {
       bitmap = await createImageBitmap(item.blob);
