@@ -181,4 +181,10 @@ export const ja: typeof en = {
     quotaExceeded: "デバイスの空き容量が不足しています",
     unknown: "エラーが発生しました",
   },
+  notFound: {
+    title: "ページが見つかりません",
+    description:
+      "このリンク先は Zeref にありません。URL が間違っている可能性があります。",
+    backHome: "ホームに戻る",
+  },
 };

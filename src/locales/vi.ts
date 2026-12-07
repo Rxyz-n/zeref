@@ -178,4 +178,10 @@ export const vi: typeof en = {
     quotaExceeded: "Không đủ dung lượng lưu trữ trên máy",
     unknown: "Đã có lỗi xảy ra",
   },
+  notFound: {
+    title: "Không tìm thấy trang",
+    description:
+      "Liên kết này không dẫn tới trang nào của Zeref. Có thể liên kết bị gõ sai.",
+    backHome: "Về trang chủ",
+  },
 };

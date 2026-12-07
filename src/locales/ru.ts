@@ -181,4 +181,9 @@ export const ru: typeof en = {
     quotaExceeded: "Недостаточно места на устройстве",
     unknown: "Что-то пошло не так",
   },
+  notFound: {
+    title: "Страница не найдена",
+    description: "В Zeref нет такой страницы. Возможно, в ссылке опечатка.",
+    backHome: "На главную",
+  },
 };

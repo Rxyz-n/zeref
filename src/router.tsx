@@ -1,6 +1,7 @@
 import { createBrowserRouter } from "react-router";
 
 import HomePage from "@/pages/home";
+import NotFoundPage from "@/pages/not-found";
 import ShowcasePage from "@/pages/showcase";
 
 export const router = createBrowserRouter(
@@ -18,6 +19,7 @@ export const router = createBrowserRouter(
     },
     // Temporary UI component showcase.
     { path: "/showcase", element: <ShowcasePage /> },
+    { path: "*", element: <NotFoundPage /> },
   ],
   {
     // The app is served under a path on GitHub Pages (`base` in vite.config.ts).

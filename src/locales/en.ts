@@ -177,4 +177,10 @@ export const en = {
     quotaExceeded: "Not enough storage space on this device",
     unknown: "Something went wrong",
   },
+  notFound: {
+    title: "Page Not Found",
+    description:
+      "This link doesn't lead anywhere in Zeref. It may be mistyped.",
+    backHome: "Back to Home",
+  },
 };
