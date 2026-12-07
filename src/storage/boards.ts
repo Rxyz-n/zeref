@@ -1,0 +1,88 @@
+import * as Y from "yjs";
+
+import type { Camera } from "@/canvas/viewport";
+
+import { blobStore } from "./blob-store";
+import {
+  boardSettings,
+  DEFAULT_BOARD_NAME,
+  DOWNSCALE_IMAGES_KEY,
+} from "./board-doc";
+import { cleanUpAssets } from "./cleanup";
+import { db, type BoardView } from "./db";
+
+const thumbKey = (boardId: string) => `board:${boardId}:thumb`;
+
+// Creates an empty board named `name`; resolves to its id. The name goes in
+// the board's doc, where it is kept (see boardName), and in its meta;
+// `downscaleImages` goes in the doc.
+export async function createBoard(
+  name = DEFAULT_BOARD_NAME,
+  downscaleImages = false,
+) {
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  const doc = new Y.Doc();
+  const settings = boardSettings(doc);
+  settings.set("name", name);
+  if (downscaleImages) settings.set(DOWNSCALE_IMAGES_KEY, true);
+  const update = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  await db.transaction("rw", db.boards, db.boardUpdates, async () => {
+    await db.boards.add({
+      id,
+      name,
+      createdAt: now,
+      updatedAt: now,
+      itemCount: 0,
+      refs: [],
+    });
+    await db.boardUpdates.add({ boardId: id, update });
+  });
+  return id;
+}
+
+// Deletes the board with its contents, view and thumbnail, then cleans up
+// the assets nothing uses any more (see cleanup.ts). Its images stay if
+// other boards or a tab's clipboard use them.
+export async function deleteBoard(id: string) {
+  const deleted = db.transaction(
+    "rw",
+    [db.boards, db.boardUpdates, db.views, db.blobs],
+    async () => {
+      await db.boards.delete(id);
+      await db.boardUpdates.where("boardId").equals(id).delete();
+      await db.views.delete(id);
+      await blobStore.delete(thumbKey(id));
+    },
+  );
+  cleanUpAssets(deleted);
+  await deleted;
+}
+
+export function loadView(id: string) {
+  return db.views.get(id);
+}
+
+export async function saveCamera(id: string, camera: Camera) {
+  await db.views.upsert(id, { camera });
+}
+
+export async function saveGridView(id: string, grid: BoardView["grid"]) {
+  await db.views.upsert(id, { grid });
+}
+
+export function loadThumbnail(id: string) {
+  return blobStore.get(thumbKey(id));
+}
+
+// Null clears it: the board has no items.
+export async function saveThumbnail(id: string, thumb: Blob | null) {
+  await db.transaction("rw", db.boards, db.blobs, async () => {
+    // Deleted meanwhile.
+    if (!(await db.boards.get(id))) return;
+    if (thumb) await blobStore.put(thumbKey(id), thumb);
+    else await blobStore.delete(thumbKey(id));
+    await db.boards.update(id, { thumbUpdatedAt: Date.now() });
+  });
+}

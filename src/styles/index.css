@@ -1,0 +1,85 @@
+@import "tailwindcss";
+@import "./animation.css";
+
+/* Zeref is dark theme only. */
+@theme {
+  /* Noto Sans JP only fills in Japanese and Cyrillic glyphs that Be Vietnam Pro lacks. Temporary mix, see .claude/rules/ui.md. */
+  --font-sans:
+    "Be Vietnam Pro", "Noto Sans JP Variable", ui-sans-serif, system-ui,
+    sans-serif;
+  --font-mono:
+    "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Iris scale (cool violet), following the Tailwind v4 lightness curve. Base: 400 = #8b7cff. */
+  --color-iris-50: oklch(96.6% 0.013 283.3); /* #f2f3fd */
+  --color-iris-100: oklch(93.4% 0.026 283.3); /* #e6e7fb */
+  --color-iris-200: oklch(87.4% 0.052 283.8); /* #d1d2f7 */
+  --color-iris-300: oklch(78.3% 0.093 284.3); /* #b1b0f2 */
+  --color-iris-400: oklch(66.3% 0.188 285.3); /* #8b7cff */
+  --color-iris-500: oklch(57.6% 0.201 286.3); /* #755de7 */
+  --color-iris-600: oklch(51% 0.239 286.8); /* #6638e4 */
+  --color-iris-700: oklch(46.2% 0.217 287.3); /* #5a2fc8 */
+  --color-iris-800: oklch(40.6% 0.192 287.3); /* #4a26a8 */
+  --color-iris-900: oklch(36.4% 0.171 287.3); /* #3f1f91 */
+  --color-iris-950: oklch(27% 0.125 287.8); /* #27125e */
+
+  /* Zinc is the only neutral scale. Same lightness as Tailwind's zinc, tinted slightly toward the iris hue. */
+  --color-zinc-50: oklch(98.5% 0.003 285.3); /* #fafafc */
+  --color-zinc-100: oklch(96.7% 0.005 285.3); /* #f4f4f7 */
+  --color-zinc-200: oklch(92% 0.008 285.3); /* #e4e4ea */
+  --color-zinc-300: oklch(87.1% 0.011 285.3); /* #d3d4dc */
+  --color-zinc-400: oklch(70.5% 0.02 285.3); /* #9e9eac */
+  --color-zinc-500: oklch(55.2% 0.022 285.3); /* #70717f */
+  --color-zinc-600: oklch(44.2% 0.022 285.3); /* #52525f */
+  --color-zinc-700: oklch(37% 0.019 285.3); /* #3e3e4a */
+  --color-zinc-800: oklch(27.4% 0.014 285.3); /* #27272e */
+  --color-zinc-900: oklch(21% 0.012 285.3); /* #18181e */
+  --color-zinc-950: oklch(14.1% 0.01 285.3); /* #09090d */
+
+  /* Alignment guides on the board; same as GUIDE_COLOR in src/canvas/snap.ts. */
+  --color-guide: #ff5ca8;
+
+  /* Remove the other neutral scales so they can't be mixed in. */
+  --color-slate-*: initial;
+  --color-gray-*: initial;
+  --color-neutral-*: initial;
+  --color-stone-*: initial;
+
+  /* No pure white or black: white is glaring on dark UI, black breaks the no-pure-dark rule. */
+  --color-white: initial;
+  --color-black: initial;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+/* Cards on the home page: zinc-800, darkening halfway to zinc-900 toward the top-left and bottom-right corners. Blended in OKLCH so the change reads even. */
+@utility bg-card {
+  --card-corner: color-mix(
+    in oklch,
+    var(--color-zinc-900),
+    var(--color-zinc-800)
+  );
+  background-image: linear-gradient(
+    to bottom right in oklch,
+    var(--card-corner),
+    var(--color-zinc-800) 35% 65%,
+    var(--card-corner)
+  );
+}
+
+/* The home page's background: the board's grid (src/canvas/grid.ts), much fainter. Lines every 6rem, a major line every 4th. */
+@utility bg-grid {
+  --grid-minor: color-mix(in oklch, var(--color-zinc-400) 1.5%, transparent);
+  background-image:
+    linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px);
+  background-size:
+    24rem 24rem,
+    24rem 24rem,
+    6rem 6rem,
+    6rem 6rem;
+}

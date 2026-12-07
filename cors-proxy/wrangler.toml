@@ -1,0 +1,8 @@
+# Config and deploy steps: README.md.
+name = "zeref-cors-proxy"
+main = "index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Add the deployed app's origin, e.g. "https://<user>.github.io".
+ALLOWED_ORIGINS = "http://localhost:5173"
