@@ -117,9 +117,13 @@ export interface TextToolDeps {
 //   a textarea over the item, matched to its zoom, angle and font, while
 //   the canvas hides its letters. Escape, Ctrl/⌘ Enter or a click elsewhere
 //   ends it as one undo step; empty text is taken off, a new item leaving
-//   no step at all.
+//   no step at all. The text bar keeps it going: its buttons leave the
+//   focus in the textarea, and it ends once the focus leaves the bar's
+//   fields for elsewhere.
 export function setupTextTool(
   host: HTMLElement,
+  // The element the text bar renders into.
+  bar: HTMLElement,
   world: Container,
   images: BoardItem[],
   selected: Set<BoardItem>,
@@ -334,9 +338,13 @@ export function setupTextTool(
         finish();
       }
     });
-    textarea.addEventListener("blur", () => {
-      // Switching to another window keeps editing, as in Figma.
-      if (document.hasFocus()) finish();
+    textarea.addEventListener("blur", (e) => {
+      // Switching to another window keeps editing, as in Figma; so does a
+      // field of the text bar.
+      if (!document.hasFocus() || bar.contains(e.relatedTarget as Node)) {
+        return;
+      }
+      finish();
     });
     // The wheel zooms and pans the board over the text too.
     textarea.addEventListener(
@@ -355,6 +363,17 @@ export function setupTextTool(
     deps.requestRender();
   };
   signal.addEventListener("abort", () => editing?.textarea.remove());
+  // Focus leaving the text bar's fields, but for the textarea, ends editing.
+  bar.addEventListener(
+    "focusout",
+    (e) => {
+      if (!editing || !document.hasFocus()) return;
+      const to = e.relatedTarget as Node | null;
+      if (to === editing.textarea || bar.contains(to)) return;
+      finish();
+    },
+    { signal },
+  );
 
   // Keeps the textarea over the lines on screen: same width, lines, font
   // and zoom, turned with the item, but never mirrored.

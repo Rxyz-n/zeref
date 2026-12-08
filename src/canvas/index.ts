@@ -664,6 +664,7 @@ export function mountBoardCanvas(
       );
       textTool = setupTextTool(
         host,
+        barAnchor,
         world,
         images,
         selected,
@@ -1114,11 +1115,11 @@ export function mountBoardCanvas(
       edit.style(id, style, merge);
       requestRender();
     },
-    // Even while a pointer is pressed, as setGroupStyle.
+    // Even while a pointer is pressed, as setGroupStyle. Text being edited
+    // stays in editing; no crop is open while the text bar shows.
     setTextStyle: (id, style, merge = false) => {
       if (!ready) return;
       itemTween.finish();
-      applyCrop();
       edit.textStyle(id, style, merge);
       requestRender();
     },

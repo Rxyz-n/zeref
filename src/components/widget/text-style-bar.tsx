@@ -26,6 +26,7 @@ import {
 } from "@/components/overlay/tooltip";
 import { Separator } from "@/components/ui/separator";
 import { ToolbarButton } from "@/components/widget/toolbar/toolbar-button";
+import { isTextField } from "@/lib/dom";
 import { useBoardStore } from "@/stores/board";
 
 // Bar above the top-left of the text selected alone: font size, color of
@@ -69,7 +70,14 @@ export function TextStyleBar() {
     { value: "fixed", label: t("textStyle.fixed"), Icon: IconFixed },
   ] as const;
   return createPortal(
-    <div className="pointer-events-auto absolute bottom-0 left-0 flex w-max items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 p-1 shadow-sm shadow-zinc-950/80">
+    <div
+      className="pointer-events-auto absolute bottom-0 left-0 flex w-max items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 p-1 shadow-sm shadow-zinc-950/80"
+      // The buttons leave the focus where it is, so text being edited stays
+      // in editing and takes the change. The fields still take it.
+      onMouseDown={(e) => {
+        if (!isTextField(e.target)) e.preventDefault();
+      }}
+    >
       <Tooltip>
         {/* Hover only, like macOS help tags: not while typing. */}
         <TooltipTrigger asChild onFocus={(e) => e.preventDefault()}>

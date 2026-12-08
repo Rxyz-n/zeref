@@ -125,6 +125,8 @@ export function setupStyleCommands(ctx: BoardContext) {
       });
     }
     text.fit();
+    // Text being edited records it with its letters once editing ends.
+    if (text.editing) return;
     const run = `${id} ${Object.keys(patch).sort()}`;
     if (merge && run === styleRun) {
       if (!history.amend()) return;
