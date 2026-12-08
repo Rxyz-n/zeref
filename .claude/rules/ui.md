@@ -84,15 +84,16 @@ macOS motion is quick and quiet: controls react instantly, and only things that 
 - One default button per dialog or view: the filled `iris` button, placed rightmost in the button row with Cancel to its left. A destructive action is never the default button.
 - Labels are verbs. English uses title case ("Add Image"), Vietnamese uses sentence case ("Thêm ảnh"). Add an ellipsis (`…`, U+2026) when the action needs more input before it runs ("Export…").
 - Disabled controls use the `disabled` attribute (not only styling): dimmed, no hover, not focusable.
-- Toggle buttons use `aria-pressed`; the on state uses the `-filled` icon tinted `iris-400`.
+- Toggle buttons use `aria-pressed`; the on state uses the `solid` icon tinted `iris-400`.
 - Show keyboard shortcuts in menus (right-aligned) and tooltips, in Subheadline size and `zinc-400`, with the platform's modifiers (`⌘ ⇧ ⌥ ⌃` on macOS, `Ctrl Shift Alt` elsewhere).
 
 ## Icons
 
-- Use Fluent UI System Icons through unplugin-icons only: `import IconCrop from "~icons/fluent/crop-20-regular";`. No other icon packs, no hand-drawn SVG icons.
-- Pick the icon size that matches the rendered size so it stays on the pixel grid: `-20-` icons in `lg` buttons (20px), `-16-` icons in default and `icon` buttons (including toolbars) and dense UI (16px). Don't scale a 20 icon down to 16. Exception: `sm` buttons render `-16-` icons at 14px (`size-3.5`) to match their 11px label, because Fluent's 12px set covers too few icons.
-- `-regular` for normal state, `-filled` for active/toggled-on state (e.g. lock, pin, grid enabled).
-- Regular icons are thickened from 1px to 1.5px by `iconCustomizer` in `vite.config.ts` (0.5 stroke). Don't add stroke classes per icon.
+- Use PulsoIcon ([pulsoicon.com](https://pulsoicon.com)) only, importing each icon from its own module: `import { Crop as IconCrop } from "pulsoicon-react/icons/crop";`. Not from the package root, which re-exports every icon and makes Vite pre-bundle all of them in dev. No other icon packs, no hand-drawn SVG icons.
+- Icons are drawn on a 24-unit grid and take their size from the button's or the parent's `size-*` class; don't set `size` per icon.
+- Outline for normal state, `solid` for active/toggled-on state (e.g. lock, pin, grid enabled): `<IconGrid animated={false} solid={grid.visible} />`.
+- Icons are static: pass `animated={false}` to every icon (PulsoIcon has no global switch). Keep the default stroke; don't add stroke classes per icon.
+- The canvas can't render React: build SVG markup from the icon's shapes in `pulsoicon-core/icons/<name>` (see `PLACEHOLDER_ICON` in `canvas/board-image.ts`).
 - Icon-only buttons need an `aria-label`.
 
 ## Components

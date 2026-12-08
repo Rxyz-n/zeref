@@ -1,7 +1,7 @@
-import IconPaddingY from "~icons/fluent/auto-fit-height-20-regular";
-import IconPaddingX from "~icons/fluent/auto-fit-width-20-regular";
-import IconBorderWidth from "~icons/fluent/line-thickness-20-regular";
-import IconRadius from "~icons/fluent/square-16-regular";
+import { ArrowAutofitHeight as IconPaddingY } from "pulsoicon-react/icons/arrow-autofit-height";
+import { ArrowAutofitWidth as IconPaddingX } from "pulsoicon-react/icons/arrow-autofit-width";
+import { Square as IconBorderWidth } from "pulsoicon-react/icons/square";
+import { SquareRoundCorner as IconRadius } from "pulsoicon-react/icons/square-round-corner";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
@@ -89,7 +89,7 @@ export function GroupStyleBar() {
               onValueChange={(strokeWidth, merge) =>
                 canvas?.setGroupStyle(id, { strokeWidth }, merge)
               }
-              addon={<IconBorderWidth />}
+              addon={<IconBorderWidth animated={false} />}
             />
           </div>
         </TooltipTrigger>
@@ -108,7 +108,7 @@ export function GroupStyleBar() {
               onValueChange={(radius, merge) =>
                 canvas?.setGroupStyle(id, { radius }, merge)
               }
-              addon={<IconRadius />}
+              addon={<IconRadius animated={false} />}
             />
           </div>
         </TooltipTrigger>
@@ -127,7 +127,7 @@ export function GroupStyleBar() {
               onValueChange={(paddingX, merge) =>
                 canvas?.setGroupStyle(id, { paddingX }, merge)
               }
-              addon={<IconPaddingX />}
+              addon={<IconPaddingX animated={false} />}
             />
             <NumberField
               className="w-16"
@@ -138,7 +138,7 @@ export function GroupStyleBar() {
               onValueChange={(paddingY, merge) =>
                 canvas?.setGroupStyle(id, { paddingY }, merge)
               }
-              addon={<IconPaddingY />}
+              addon={<IconPaddingY animated={false} />}
             />
           </div>
         </TooltipTrigger>

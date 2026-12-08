@@ -1,8 +1,8 @@
 // Adapted from shadcn/ui DropdownMenu, restyled with zinc + iris (dark only).
 // Like macOS menus: open instantly with no animation, close with a short fade.
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
-import IconCheckmark from "~icons/fluent/checkmark-16-regular";
-import IconChevronRight from "~icons/fluent/chevron-right-16-regular";
+import { Check as IconCheckmark } from "pulsoicon-react/icons/check";
+import { ChevronRight as IconChevronRight } from "pulsoicon-react/icons/chevron-right";
 import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/cn";
@@ -100,7 +100,7 @@ export function DropdownMenuCheckboxItem({
     >
       <span className="absolute left-2 flex size-4 items-center justify-center">
         <DropdownMenuPrimitive.ItemIndicator>
-          <IconCheckmark className="text-zinc-100" />
+          <IconCheckmark animated={false} className="text-zinc-100" />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -209,7 +209,7 @@ export function DropdownMenuSubTrigger({
       {...props}
     >
       {children}
-      <IconChevronRight className="ml-auto" />
+      <IconChevronRight animated={false} className="ml-auto" />
     </DropdownMenuPrimitive.SubTrigger>
   );
 }

@@ -1,7 +1,7 @@
-import IconAdd from "~icons/fluent/add-16-regular";
-import IconEye from "~icons/fluent/eye-16-regular";
-import IconNavigation from "~icons/fluent/navigation-16-regular";
-import IconPen from "~icons/fluent/pen-16-regular";
+import { Eye as IconEye } from "pulsoicon-react/icons/eye";
+import { Menu as IconNavigation } from "pulsoicon-react/icons/menu";
+import { Pencil as IconPen } from "pulsoicon-react/icons/pencil";
+import { Plus as IconAdd } from "pulsoicon-react/icons/plus";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -65,13 +65,13 @@ export function BoardMenu({ onUploadFiles }: BoardMenuProps) {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <ToolbarButton tooltip={t("toolbar.mainMenu")}>
-            <IconNavigation />
+            <IconNavigation animated={false} />
           </ToolbarButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" sideOffset={8}>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
-              <IconAdd />
+              <IconAdd animated={false} />
               {t("toolbar.file")}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
@@ -88,7 +88,7 @@ export function BoardMenu({ onUploadFiles }: BoardMenuProps) {
           </DropdownMenuSub>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
-              <IconPen />
+              <IconPen animated={false} className="size-4 p-px" />
               {t("toolbar.edit")}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
@@ -227,7 +227,7 @@ export function BoardMenu({ onUploadFiles }: BoardMenuProps) {
           </DropdownMenuSub>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
-              <IconEye />
+              <IconEye animated={false} />
               {t("toolbar.view")}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>

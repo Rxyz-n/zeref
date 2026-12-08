@@ -31,6 +31,8 @@
     "hash-wasm": "^4.13.0",
     "i18next": "^27.2.10",
     "pixi.js": "^8.23.0",
+    "pulsoicon-core": "^6.2.1",
+    "pulsoicon-react": "^6.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
@@ -43,7 +45,6 @@
   },
   "devDependencies": {
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
-    "@iconify-json/fluent": "^1.2.62",
     "@svgr/core": "^8.1.0",
     "@svgr/plugin-jsx": "^8.1.0",
     "@tailwindcss/vite": "^4.3.5",
@@ -57,7 +58,6 @@
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
-    "unplugin-icons": "^24.0.0",
     "vite": "^8.4.0"
   }
 }

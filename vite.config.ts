@@ -1,6 +1,5 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import Icons from "unplugin-icons/vite";
 import { defineConfig, type Plugin } from "vite";
 
 // Content Security Policy. GitHub Pages can't send headers, so it goes in a
@@ -39,23 +38,7 @@ const csp: Plugin = {
 export default defineConfig({
   // GitHub Pages project site: https://<user>.github.io/zeref/.
   base: "/zeref/",
-  plugins: [
-    csp,
-    react(),
-    tailwindcss(),
-    Icons({
-      compiler: "jsx",
-      jsx: "react",
-      // Fluent regular icons are 1px outlines; thicken them to 1.5px by
-      // outlining every shape with a 0.5-unit stroke in the same color.
-      iconCustomizer(collection, icon, props) {
-        if (collection === "fluent" && icon.endsWith("-regular")) {
-          props.stroke = "currentColor";
-          props["stroke-width"] = "0.5";
-        }
-      },
-    }),
-  ],
+  plugins: [csp, react(), tailwindcss()],
   resolve: {
     tsconfigPaths: true,
   },

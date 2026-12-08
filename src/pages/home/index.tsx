@@ -1,7 +1,7 @@
-import IconAdd from "~icons/fluent/add-16-regular";
-import IconLanguage from "~icons/fluent/local-language-16-regular";
-import IconSearch from "~icons/fluent/search-16-regular";
 import { liveQuery } from "dexie";
+import { Languages as IconLanguage } from "pulsoicon-react/icons/languages";
+import { Plus as IconAdd } from "pulsoicon-react/icons/plus";
+import { Search as IconSearch } from "pulsoicon-react/icons/search";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -71,7 +71,7 @@ export default function HomePage() {
             }}
           >
             <SelectTrigger aria-label={t("home.language")}>
-              <IconLanguage />
+              <IconLanguage animated={false} />
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

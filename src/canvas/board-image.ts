@@ -1,4 +1,3 @@
-import imageOffIcon from "~icons/fluent/image-off-24-regular?raw";
 import {
   Container,
   Graphics,
@@ -10,6 +9,7 @@ import {
   Texture,
   type TextureShader,
 } from "pixi.js";
+import { ImageOff } from "pulsoicon-core/icons/image-off";
 
 import { loadPoster, savePoster } from "@/storage/assets";
 
@@ -57,13 +57,16 @@ const BADGE_FONT = '600 11px "Be Vietnam Pro"';
 const PLACEHOLDER_COLOR = 0x27272e;
 const PLACEHOLDER_ICON_SIZE = 24;
 const PLACEHOLDER_ICON_TEXTURE = 96;
-// Drawn from an <img>, which needs the namespace, and where `currentColor`
-// would be black.
-const PLACEHOLDER_ICON = imageOffIcon
-  .replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"')
-  .replace(/\swidth="[^"]*"/, ` width="${PLACEHOLDER_ICON_TEXTURE}"`)
-  .replace(/\sheight="[^"]*"/, ` height="${PLACEHOLDER_ICON_TEXTURE}"`)
-  .replaceAll("currentColor", "#70717f");
+// Drawn from an <img>, so it's built as SVG markup from the icon's shapes,
+// with the attributes pulsoicon-react puts on its <svg>.
+const PLACEHOLDER_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="${PLACEHOLDER_ICON_TEXTURE}" height="${PLACEHOLDER_ICON_TEXTURE}" viewBox="0 0 24 24" fill="none" stroke="#70717f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ImageOff.nodes
+  .map(
+    ([tag, attrs]) =>
+      `<${tag} ${Object.entries(attrs)
+        .map(([name, value]) => `${name}="${value}"`)
+        .join(" ")}/>`,
+  )
+  .join("")}</svg>`;
 
 // The placeholder's icon, shared by every image; null until it has loaded.
 let placeholderIcon: Texture | null = null;

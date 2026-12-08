@@ -1,17 +1,17 @@
-import IconAdd from "~icons/fluent/add-16-regular";
-import IconRotate from "~icons/fluent/arrow-rotate-clockwise-16-regular";
-import IconGrid from "~icons/fluent/border-all-16-regular";
-import IconClipboardPaste from "~icons/fluent/clipboard-paste-16-regular";
-import IconCopy from "~icons/fluent/copy-16-regular";
-import IconCrop from "~icons/fluent/crop-16-regular";
-import IconCut from "~icons/fluent/cut-16-regular";
-import IconDelete from "~icons/fluent/delete-16-regular";
-import IconDismissCircle from "~icons/fluent/dismiss-circle-16-filled";
-import IconEyedropper from "~icons/fluent/eyedropper-16-regular";
-import IconFlip from "~icons/fluent/flip-horizontal-16-regular";
-import IconLock from "~icons/fluent/lock-closed-16-filled";
-import IconPin from "~icons/fluent/pin-16-regular";
-import IconSearch from "~icons/fluent/search-16-regular";
+import { CircleX as IconDismissCircle } from "pulsoicon-react/icons/circle-x";
+import { ClipboardPaste as IconClipboardPaste } from "pulsoicon-react/icons/clipboard-paste";
+import { Copy as IconCopy } from "pulsoicon-react/icons/copy";
+import { Crop as IconCrop } from "pulsoicon-react/icons/crop";
+import { Grid2X2 as IconGrid } from "pulsoicon-react/icons/grid-2x2";
+import { Lock as IconLock } from "pulsoicon-react/icons/lock";
+import { Pin as IconPin } from "pulsoicon-react/icons/pin";
+import { Pipette as IconEyedropper } from "pulsoicon-react/icons/pipette";
+import { Plus as IconAdd } from "pulsoicon-react/icons/plus";
+import { RotateCw as IconRotate } from "pulsoicon-react/icons/rotate-cw";
+import { Scissors as IconCut } from "pulsoicon-react/icons/scissors";
+import { Search as IconSearch } from "pulsoicon-react/icons/search";
+import { Trash as IconDelete } from "pulsoicon-react/icons/trash";
+import { TrianglesCenterlineDashedHorizontal as IconFlip } from "pulsoicon-react/icons/triangles-centerline-dashed-horizontal";
 
 import { Checkbox } from "@/components/form/checkbox";
 import { Input } from "@/components/form/input";
@@ -108,7 +108,7 @@ export default function ShowcasePage() {
                 </Button>
               ))}
               <Button variant={variant} tone={tone}>
-                <IconAdd />
+                <IconAdd animated={false} />
                 Add image
               </Button>
               <Button
@@ -117,7 +117,7 @@ export default function ShowcasePage() {
                 size="icon"
                 aria-label="Add"
               >
-                <IconAdd />
+                <IconAdd animated={false} />
               </Button>
               <Button variant={variant} tone={tone} disabled>
                 Disabled
@@ -137,7 +137,7 @@ export default function ShowcasePage() {
                   className={toolbarButton}
                   aria-label="Crop"
                 >
-                  <IconCrop />
+                  <IconCrop animated={false} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent shortcut="C">Crop</TooltipContent>
@@ -150,7 +150,7 @@ export default function ShowcasePage() {
                   className={toolbarButton}
                   aria-label="Flip"
                 >
-                  <IconFlip />
+                  <IconFlip animated={false} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent shortcut="H">Flip</TooltipContent>
@@ -163,7 +163,7 @@ export default function ShowcasePage() {
                   className={toolbarButton}
                   aria-label="Rotate"
                 >
-                  <IconRotate />
+                  <IconRotate animated={false} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent shortcut="R">Rotate</TooltipContent>
@@ -176,7 +176,7 @@ export default function ShowcasePage() {
                   className={toolbarButton}
                   aria-label="Eyedropper"
                 >
-                  <IconEyedropper />
+                  <IconEyedropper animated={false} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent shortcut="I">Eyedropper</TooltipContent>
@@ -189,7 +189,7 @@ export default function ShowcasePage() {
                   className={toolbarButton}
                   aria-label="Grid"
                 >
-                  <IconGrid />
+                  <IconGrid animated={false} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent shortcut="Ctrl '">Grid</TooltipContent>
@@ -202,7 +202,7 @@ export default function ShowcasePage() {
                   className={toolbarButton}
                   aria-label="Pin"
                 >
-                  <IconPin />
+                  <IconPin animated={false} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Pin</TooltipContent>
@@ -216,7 +216,7 @@ export default function ShowcasePage() {
                   aria-pressed="true"
                   className={cn(toolbarButton, "text-iris-400")}
                 >
-                  <IconLock />
+                  <IconLock animated={false} solid />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Lock</TooltipContent>
@@ -279,12 +279,12 @@ export default function ShowcasePage() {
             <span className="w-24 font-mono text-xs text-zinc-400">{size}</span>
             <InputGroup size={size} className="w-48">
               <InputGroupAddon>
-                <IconSearch />
+                <IconSearch animated={false} />
               </InputGroupAddon>
               <InputGroupInput placeholder="Search" />
               <InputGroupAddon>
                 <InputGroupButton aria-label="Clear">
-                  <IconDismissCircle />
+                  <IconDismissCircle animated={false} solid />
                 </InputGroupButton>
               </InputGroupAddon>
             </InputGroup>
@@ -410,17 +410,17 @@ export default function ShowcasePage() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuItem>
-              <IconCut />
+              <IconCut animated={false} />
               Cut
               <DropdownMenuShortcut>Ctrl X</DropdownMenuShortcut>
             </DropdownMenuItem>
             <DropdownMenuItem>
-              <IconCopy />
+              <IconCopy animated={false} />
               Copy
               <DropdownMenuShortcut>Ctrl C</DropdownMenuShortcut>
             </DropdownMenuItem>
             <DropdownMenuItem disabled>
-              <IconClipboardPaste />
+              <IconClipboardPaste animated={false} />
               Paste
               <DropdownMenuShortcut>Ctrl V</DropdownMenuShortcut>
             </DropdownMenuItem>
@@ -446,7 +446,7 @@ export default function ShowcasePage() {
             </DropdownMenuSub>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive">
-              <IconDelete />
+              <IconDelete animated={false} />
               Delete
               <DropdownMenuShortcut>Del</DropdownMenuShortcut>
             </DropdownMenuItem>

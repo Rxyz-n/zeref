@@ -1,11 +1,11 @@
-import IconChevronDown from "~icons/fluent/chevron-down-12-regular";
-import IconChevronRight from "~icons/fluent/chevron-right-12-regular";
-import IconFolder from "~icons/fluent/folder-16-regular";
-import IconGif from "~icons/fluent/gif-16-regular";
-import IconGrid from "~icons/fluent/grid-16-regular";
-import IconImage from "~icons/fluent/image-16-regular";
-import IconTextT from "~icons/fluent/text-t-16-regular";
-import IconVideo from "~icons/fluent/video-16-regular";
+import { ChevronDown as IconChevronDown } from "pulsoicon-react/icons/chevron-down";
+import { ChevronRight as IconChevronRight } from "pulsoicon-react/icons/chevron-right";
+import { Folder as IconFolder } from "pulsoicon-react/icons/folder";
+import { Gif as IconGif } from "pulsoicon-react/icons/gif";
+import { Image as IconImage } from "pulsoicon-react/icons/image";
+import { LayoutGrid as IconGrid } from "pulsoicon-react/icons/layout-grid";
+import { Type as IconTextT } from "pulsoicon-react/icons/type";
+import { Video as IconVideo } from "pulsoicon-react/icons/video";
 import { useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -101,7 +101,7 @@ export function HierarchyRow({
         onMouseDown={(e) => e.preventDefault()}
         {...props}
       >
-        <Icon aria-hidden className="shrink-0" />
+        <Icon animated={false} aria-hidden className="shrink-0" />
         <span className={cn("truncate", renaming && "invisible")}>{name}</span>
       </button>
       {item.expanded !== null && (
@@ -118,9 +118,9 @@ export function HierarchyRow({
         >
           {/* At the 12 px set's own size, on the pixel grid. */}
           {item.expanded ? (
-            <IconChevronDown aria-hidden className="size-2" />
+            <IconChevronDown animated={false} aria-hidden className="size-2" />
           ) : (
-            <IconChevronRight aria-hidden className="size-2" />
+            <IconChevronRight animated={false} aria-hidden className="size-2" />
           )}
         </button>
       )}

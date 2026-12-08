@@ -1,9 +1,9 @@
 // Adapted from shadcn/ui Sonner, restyled with zinc (dark only) and Fluent icons.
-import IconCheckmarkCircle from "~icons/fluent/checkmark-circle-16-regular";
-import IconErrorCircle from "~icons/fluent/error-circle-16-regular";
-import IconInfo from "~icons/fluent/info-16-regular";
-import IconSpinner from "~icons/fluent/spinner-ios-16-regular";
-import IconWarning from "~icons/fluent/warning-16-regular";
+import { CircleAlert as IconErrorCircle } from "pulsoicon-react/icons/circle-alert";
+import { CircleCheck as IconCheckmarkCircle } from "pulsoicon-react/icons/circle-check";
+import { Info as IconInfo } from "pulsoicon-react/icons/info";
+import { LoaderCircle as IconSpinner } from "pulsoicon-react/icons/loader-circle";
+import { TriangleAlert as IconWarning } from "pulsoicon-react/icons/triangle-alert";
 import type { CSSProperties } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
@@ -13,11 +13,22 @@ export function Toaster(props: ToasterProps) {
       theme="dark"
       className="toaster group"
       icons={{
-        success: <IconCheckmarkCircle className="size-4 text-green-400" />,
-        info: <IconInfo className="size-4" />,
-        warning: <IconWarning className="size-4 text-amber-400" />,
-        error: <IconErrorCircle className="size-4 text-red-400" />,
-        loading: <IconSpinner className="size-4 animate-spin" />,
+        success: (
+          <IconCheckmarkCircle
+            animated={false}
+            className="size-4 text-green-400"
+          />
+        ),
+        info: <IconInfo animated={false} className="size-4" />,
+        warning: (
+          <IconWarning animated={false} className="size-4 text-amber-400" />
+        ),
+        error: (
+          <IconErrorCircle animated={false} className="size-4 text-red-400" />
+        ),
+        loading: (
+          <IconSpinner animated={false} className="size-4 animate-spin" />
+        ),
       }}
       toastOptions={{
         classNames: {

@@ -3,11 +3,11 @@
 // picked item on top of it (`item-aligned`), opens instantly with no
 // animation and closes with a short fade.
 import * as SelectPrimitive from "@radix-ui/react-select";
-import IconCheckmark from "~icons/fluent/checkmark-16-regular";
-import IconChevronDown from "~icons/fluent/chevron-down-16-regular";
-import IconChevronUp from "~icons/fluent/chevron-up-16-regular";
-import IconChevronUpDown from "~icons/fluent/chevron-up-down-16-regular";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Check as IconCheckmark } from "pulsoicon-react/icons/check";
+import { ChevronDown as IconChevronDown } from "pulsoicon-react/icons/chevron-down";
+import { ChevronUp as IconChevronUp } from "pulsoicon-react/icons/chevron-up";
+import { ChevronsUpDown as IconChevronUpDown } from "pulsoicon-react/icons/chevrons-up-down";
 import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/cn";
@@ -61,7 +61,7 @@ export function SelectTrigger({
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <IconChevronUpDown />
+        <IconChevronUpDown animated={false} />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
@@ -130,7 +130,7 @@ export function SelectItem({
     >
       <span className="absolute left-2 flex size-4 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
-          <IconCheckmark className="text-zinc-100" />
+          <IconCheckmark animated={false} className="text-zinc-100" />
         </SelectPrimitive.ItemIndicator>
       </span>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
@@ -164,7 +164,7 @@ export function SelectScrollUpButton({
       )}
       {...props}
     >
-      <IconChevronUp />
+      <IconChevronUp animated={false} />
     </SelectPrimitive.ScrollUpButton>
   );
 }
@@ -182,7 +182,7 @@ export function SelectScrollDownButton({
       )}
       {...props}
     >
-      <IconChevronDown />
+      <IconChevronDown animated={false} />
     </SelectPrimitive.ScrollDownButton>
   );
 }

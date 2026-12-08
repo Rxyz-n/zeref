@@ -1,5 +1,5 @@
-import IconAdd from "~icons/fluent/add-16-regular";
-import IconDismiss from "~icons/fluent/dismiss-16-regular";
+import { Plus as IconAdd } from "pulsoicon-react/icons/plus";
+import { X as IconDismiss } from "pulsoicon-react/icons/x";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -157,7 +157,7 @@ export function UploadUrlDialog({ open, onOpenChange }: UploadUrlDialogProps) {
                       setValues((values) => values.filter((_, j) => j !== i))
                     }
                   >
-                    <IconDismiss />
+                    <IconDismiss animated={false} />
                   </Button>
                 )}
               </div>
@@ -170,7 +170,7 @@ export function UploadUrlDialog({ open, onOpenChange }: UploadUrlDialogProps) {
               aria-label={t("uploadUrl.addUrl")}
               onClick={() => setValues((values) => [...values, ""])}
             >
-              <IconAdd />
+              <IconAdd animated={false} />
             </Button>
           </div>
           <DialogFooter>

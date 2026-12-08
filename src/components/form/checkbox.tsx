@@ -1,6 +1,6 @@
 // macOS-style checkbox (zinc + iris, dark only). Built on a native input, so
 // keyboard, forms and <label> work without a Radix dependency.
-import IconCheckmark from "~icons/fluent/checkmark-12-filled";
+import { Check as IconCheckmark } from "pulsoicon-react/icons/check";
 import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/cn";

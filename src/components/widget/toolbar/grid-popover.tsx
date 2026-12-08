@@ -1,6 +1,5 @@
-import IconGridFilled from "~icons/fluent/border-all-16-filled";
-import IconGrid from "~icons/fluent/border-all-16-regular";
-import IconChevronDown from "~icons/fluent/chevron-down-16-regular";
+import { ChevronDown as IconChevronDown } from "pulsoicon-react/icons/chevron-down";
+import { Grid2X2 as IconGrid } from "pulsoicon-react/icons/grid-2x2";
 import { useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -64,7 +63,7 @@ export function GridPopover() {
           shortcut={formatShortcut(SHORTCUTS.toggleGrid)}
           active={grid.visible}
         >
-          {grid.visible ? <IconGridFilled /> : <IconGrid />}
+          <IconGrid animated={false} solid={grid.visible} />
         </ToolbarButton>
       </PopoverTrigger>
       <PopoverContent aria-label={t("grid.title")} className="w-72">
@@ -107,7 +106,7 @@ export function GridPopover() {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <InputGroupButton aria-label={t("grid.sizePresets")}>
-                      <IconChevronDown />
+                      <IconChevronDown animated={false} />
                     </InputGroupButton>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-0">

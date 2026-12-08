@@ -1,5 +1,5 @@
-import IconDelete from "~icons/fluent/delete-16-regular";
-import IconMore from "~icons/fluent/more-horizontal-16-regular";
+import { Ellipsis as IconMore } from "pulsoicon-react/icons/ellipsis";
+import { Trash as IconDelete } from "pulsoicon-react/icons/trash";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -95,7 +95,7 @@ export function BoardCard({ board }: BoardCardProps) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setConfirming(true)}>
-            <IconDelete />
+            <IconDelete animated={false} />
             {t("home.delete")}
           </DropdownMenuItem>
         </DropdownMenuContent>

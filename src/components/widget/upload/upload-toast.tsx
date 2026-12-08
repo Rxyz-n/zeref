@@ -1,8 +1,8 @@
-import IconCheckmarkCircle from "~icons/fluent/checkmark-circle-16-regular";
-import IconCircle from "~icons/fluent/circle-16-regular";
-import IconDismiss from "~icons/fluent/dismiss-16-regular";
-import IconErrorCircle from "~icons/fluent/error-circle-16-regular";
-import IconSpinner from "~icons/fluent/spinner-ios-16-regular";
+import { Circle as IconCircle } from "pulsoicon-react/icons/circle";
+import { CircleAlert as IconErrorCircle } from "pulsoicon-react/icons/circle-alert";
+import { CircleCheck as IconCheckmarkCircle } from "pulsoicon-react/icons/circle-check";
+import { LoaderCircle as IconSpinner } from "pulsoicon-react/icons/loader-circle";
+import { X as IconDismiss } from "pulsoicon-react/icons/x";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -61,19 +61,30 @@ export function UploadToast({ files, fixedHeight }: UploadToastProps) {
           const [, base, ext] = /^(.+?)(\.\w+)?$/.exec(name) ?? [];
           return (
             <li key={i} className="group/row relative flex items-center gap-2">
-              {status === "idle" && <IconCircle className="size-4 shrink-0" />}
+              {status === "idle" && (
+                <IconCircle animated={false} className="size-4 shrink-0" />
+              )}
               {/* Clipped: the corners of the spinning box would overflow the
                 list and toggle its scrollbar. */}
               {status === "processing" && (
                 <span className="flex size-4 shrink-0 overflow-hidden">
-                  <IconSpinner className="size-4 animate-spin" />
+                  <IconSpinner
+                    animated={false}
+                    className="size-4 animate-spin"
+                  />
                 </span>
               )}
               {status === "success" && (
-                <IconCheckmarkCircle className="size-4 shrink-0 text-green-500" />
+                <IconCheckmarkCircle
+                  animated={false}
+                  className="size-4 shrink-0 text-green-500"
+                />
               )}
               {status === "error" && (
-                <IconErrorCircle className="size-4 shrink-0 text-red-400" />
+                <IconErrorCircle
+                  animated={false}
+                  className="size-4 shrink-0 text-red-400"
+                />
               )}
               {/* min-w-0 lets the name shrink, so long names truncate. */}
               <div className="min-w-0 flex-1">
@@ -112,7 +123,7 @@ export function UploadToast({ files, fixedHeight }: UploadToastProps) {
                     aria-label={i18n.t("board.cancelFile")}
                     onClick={onCancel}
                   >
-                    <IconDismiss className="size-3" />
+                    <IconDismiss animated={false} className="size-3" />
                   </Button>
                 </div>
               )}

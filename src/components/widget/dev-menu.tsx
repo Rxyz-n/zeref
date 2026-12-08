@@ -1,4 +1,4 @@
-import IconWrench from "~icons/fluent/wrench-16-regular";
+import { Wrench as IconWrench } from "pulsoicon-react/icons/wrench";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -28,7 +28,7 @@ export function DevMenu() {
           size="sm"
           className="fixed bottom-3 left-3 z-40 shadow-lg"
         >
-          <IconWrench />
+          <IconWrench animated={false} />
           Dev menu
         </Button>
       </DropdownMenuTrigger>

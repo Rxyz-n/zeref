@@ -1,9 +1,7 @@
-import IconAdd from "~icons/fluent/add-16-regular";
-import IconGrayscaleFilled from "~icons/fluent/circle-half-fill-16-filled";
-import IconGrayscale from "~icons/fluent/circle-half-fill-16-regular";
-import IconFlipFilled from "~icons/fluent/flip-horizontal-16-filled";
-import IconFlip from "~icons/fluent/flip-horizontal-16-regular";
-import IconSubtract from "~icons/fluent/subtract-16-regular";
+import { Contrast as IconGrayscale } from "pulsoicon-react/icons/contrast";
+import { Minus as IconSubtract } from "pulsoicon-react/icons/minus";
+import { Plus as IconAdd } from "pulsoicon-react/icons/plus";
+import { TrianglesCenterlineDashedHorizontal as IconFlip } from "pulsoicon-react/icons/triangles-centerline-dashed-horizontal";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -61,7 +59,7 @@ export function Toolbar({ onUploadFiles }: ToolbarProps) {
         shortcut={formatShortcut(SHORTCUTS.zoomOut)}
         onClick={() => canvas?.zoomOut()}
       >
-        <IconSubtract />
+        <IconSubtract animated={false} />
       </ToolbarButton>
       <ZoomInput />
       <ToolbarButton
@@ -69,7 +67,7 @@ export function Toolbar({ onUploadFiles }: ToolbarProps) {
         shortcut={formatShortcut(SHORTCUTS.zoomIn)}
         onClick={() => canvas?.zoomIn()}
       >
-        <IconAdd />
+        <IconAdd animated={false} />
       </ToolbarButton>
       <Separator orientation="vertical" className="mx-1 h-4 self-center" />
       <ToolbarButton
@@ -79,7 +77,7 @@ export function Toolbar({ onUploadFiles }: ToolbarProps) {
         aria-pressed={flipped}
         onClick={toggleFlip}
       >
-        {flipped ? <IconFlipFilled /> : <IconFlip />}
+        <IconFlip animated={false} solid={flipped} />
       </ToolbarButton>
       <ToolbarButton
         tooltip={t("toolbar.grayscale")}
@@ -88,7 +86,7 @@ export function Toolbar({ onUploadFiles }: ToolbarProps) {
         aria-pressed={grayscale}
         onClick={() => canvas?.toggleGrayscale()}
       >
-        {grayscale ? <IconGrayscaleFilled /> : <IconGrayscale />}
+        <IconGrayscale animated={false} solid={grayscale} />
       </ToolbarButton>
       <GridPopover />
     </div>

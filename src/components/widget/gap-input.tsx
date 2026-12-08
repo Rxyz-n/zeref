@@ -1,5 +1,5 @@
-import IconGapY from "~icons/fluent/split-horizontal-16-regular";
-import IconGapX from "~icons/fluent/split-vertical-16-regular";
+import { SeparatorHorizontal as IconGapY } from "pulsoicon-react/icons/separator-horizontal";
+import { SeparatorVertical as IconGapX } from "pulsoicon-react/icons/separator-vertical";
 import { useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -46,7 +46,13 @@ export function GapInput() {
         cancelRef.current = false;
         canvas?.closeGapInput(typed ?? undefined);
       }}
-      addon={gapInput.axis === "x" ? <IconGapX /> : <IconGapY />}
+      addon={
+        gapInput.axis === "x" ? (
+          <IconGapX animated={false} />
+        ) : (
+          <IconGapY animated={false} />
+        )
+      }
     />,
     gapInput.anchor,
   );

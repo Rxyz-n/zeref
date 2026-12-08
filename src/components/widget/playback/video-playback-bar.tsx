@@ -1,11 +1,10 @@
-import IconLoopFilled from "~icons/fluent/arrow-repeat-all-20-filled";
-import IconLoop from "~icons/fluent/arrow-repeat-all-20-regular";
-import IconForward from "~icons/fluent/fast-forward-20-filled";
-import IconPause from "~icons/fluent/pause-20-filled";
-import IconPlay from "~icons/fluent/play-20-filled";
-import IconBack from "~icons/fluent/rewind-20-filled";
-import IconSound from "~icons/fluent/speaker-2-20-filled";
-import IconMuted from "~icons/fluent/speaker-mute-20-filled";
+import { FastForward as IconForward } from "pulsoicon-react/icons/fast-forward";
+import { Pause as IconPause } from "pulsoicon-react/icons/pause";
+import { Play as IconPlay } from "pulsoicon-react/icons/play";
+import { Repeat as IconLoop } from "pulsoicon-react/icons/repeat";
+import { Rewind as IconBack } from "pulsoicon-react/icons/rewind";
+import { Volume2 as IconSound } from "pulsoicon-react/icons/volume-2";
+import { VolumeX as IconMuted } from "pulsoicon-react/icons/volume-x";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -156,7 +155,7 @@ export function VideoPlaybackBar() {
           shortcut={formatShortcut(SHORTCUTS.previousFrame)}
           onClick={() => canvas?.stepFrame(-1)}
         >
-          <IconBack />
+          <IconBack animated={false} solid />
         </ToolbarButton>
         <ToolbarButton
           className="size-8 [&_svg:not([class*='size-'])]:size-5"
@@ -166,7 +165,11 @@ export function VideoPlaybackBar() {
           shortcut={formatShortcut(SHORTCUTS.togglePlayback)}
           onClick={() => canvas?.setPlaying(!playback.playing)}
         >
-          {playback.playing ? <IconPause /> : <IconPlay />}
+          {playback.playing ? (
+            <IconPause animated={false} solid />
+          ) : (
+            <IconPlay animated={false} solid />
+          )}
         </ToolbarButton>
         <ToolbarButton
           className="size-8 [&_svg:not([class*='size-'])]:size-5"
@@ -174,7 +177,7 @@ export function VideoPlaybackBar() {
           shortcut={formatShortcut(SHORTCUTS.nextFrame)}
           onClick={() => canvas?.stepFrame(1)}
         >
-          <IconForward />
+          <IconForward animated={false} solid />
         </ToolbarButton>
         {/* Length unknown (some recorded WebM): time played only. */}
         <span className="mx-1 flex h-7 items-center rounded-full bg-zinc-700 px-3 font-mono text-[0.8125rem] whitespace-nowrap text-zinc-100 tabular-nums select-none">
@@ -201,9 +204,9 @@ export function VideoPlaybackBar() {
               onClick={() => canvas?.setMuted(!playback.muted)}
             >
               {playback.muted ? (
-                <IconMuted className="scale-95" />
+                <IconMuted animated={false} solid className="scale-95" />
               ) : (
-                <IconSound className="scale-95" />
+                <IconSound animated={false} solid className="scale-95" />
               )}
             </ToolbarButton>
           </PopoverAnchor>
@@ -271,7 +274,7 @@ export function VideoPlaybackBar() {
           aria-pressed={playback.loop}
           onClick={() => canvas?.setLoop(!playback.loop)}
         >
-          {playback.loop ? <IconLoopFilled /> : <IconLoop />}
+          <IconLoop animated={false} solid={playback.loop} />
         </ToolbarButton>
       </div>
     </div>,

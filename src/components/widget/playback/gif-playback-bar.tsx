@@ -1,10 +1,9 @@
-import IconLoopFilled from "~icons/fluent/arrow-repeat-all-20-filled";
-import IconLoop from "~icons/fluent/arrow-repeat-all-20-regular";
-import IconFrames from "~icons/fluent/filmstrip-20-regular";
-import IconNext from "~icons/fluent/next-20-filled";
-import IconPause from "~icons/fluent/pause-20-filled";
-import IconPlay from "~icons/fluent/play-20-filled";
-import IconPrevious from "~icons/fluent/previous-20-filled";
+import { Film as IconFrames } from "pulsoicon-react/icons/film";
+import { Pause as IconPause } from "pulsoicon-react/icons/pause";
+import { Play as IconPlay } from "pulsoicon-react/icons/play";
+import { Repeat as IconLoop } from "pulsoicon-react/icons/repeat";
+import { SkipBack as IconPrevious } from "pulsoicon-react/icons/skip-back";
+import { SkipForward as IconNext } from "pulsoicon-react/icons/skip-forward";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -138,7 +137,7 @@ export function GifPlaybackBar() {
         shortcut={formatShortcut(SHORTCUTS.previousFrame)}
         onClick={() => canvas?.stepFrame(-1)}
       >
-        <IconPrevious />
+        <IconPrevious animated={false} solid />
       </ToolbarButton>
       <ToolbarButton
         className="size-8 [&_svg:not([class*='size-'])]:size-5"
@@ -148,7 +147,11 @@ export function GifPlaybackBar() {
         shortcut={formatShortcut(SHORTCUTS.togglePlayback)}
         onClick={() => canvas?.setPlaying(!playback.playing)}
       >
-        {playback.playing ? <IconPause /> : <IconPlay />}
+        {playback.playing ? (
+          <IconPause animated={false} solid />
+        ) : (
+          <IconPlay animated={false} solid />
+        )}
       </ToolbarButton>
       <ToolbarButton
         className="size-8 [&_svg:not([class*='size-'])]:size-5"
@@ -156,7 +159,7 @@ export function GifPlaybackBar() {
         shortcut={formatShortcut(SHORTCUTS.nextFrame)}
         onClick={() => canvas?.stepFrame(1)}
       >
-        <IconNext />
+        <IconNext animated={false} solid />
       </ToolbarButton>
       <ToolbarButton
         className="size-8 [&_svg:not([class*='size-'])]:size-5"
@@ -165,7 +168,7 @@ export function GifPlaybackBar() {
         aria-pressed={playback.loop}
         onClick={() => canvas?.setLoop(!playback.loop)}
       >
-        {playback.loop ? <IconLoopFilled /> : <IconLoop />}
+        <IconLoop animated={false} solid={playback.loop} />
       </ToolbarButton>
       <Popover open={framesOpen} onOpenChange={setFramesOpen}>
         <PopoverTrigger asChild>
@@ -173,7 +176,7 @@ export function GifPlaybackBar() {
             className="size-8 [&_svg:not([class*='size-'])]:size-5"
             tooltip={t("board.playback.frames")}
           >
-            <IconFrames />
+            <IconFrames animated={false} />
           </ToolbarButton>
         </PopoverTrigger>
         <PopoverContent
