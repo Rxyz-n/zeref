@@ -35,7 +35,7 @@ import {
   ROTATE_STEP,
 } from "./transform";
 import { atLeast } from "./transform-math";
-import { zoomOf } from "./viewport";
+import { worldToScreen, zoomOf } from "./viewport";
 
 // Smallest crop side, in screen px.
 const MIN_CROP_SIDE = 8;
@@ -119,10 +119,7 @@ export function setupCrop(
       }
     | null = null;
 
-  const toScreen = (p: Point) => ({
-    x: world.x + p.x * world.scale.x,
-    y: world.y + p.y * world.scale.y,
-  });
+  const toScreen = (p: Point) => worldToScreen(world, p);
   const pointerWorld = (e: PointerEvent | MouseEvent) => {
     const rect = host.getBoundingClientRect();
     return {

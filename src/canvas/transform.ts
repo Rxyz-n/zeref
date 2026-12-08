@@ -36,7 +36,7 @@ import {
   snapScale,
   type Origin,
 } from "./transform-math";
-import { zoomOf } from "./viewport";
+import { screenToWorld, worldToScreen, zoomOf } from "./viewport";
 
 // Corner handle square side, in screen px.
 const HANDLE_SIZE = 7;
@@ -174,14 +174,8 @@ export function setupTransform(
       }
     | null = null;
 
-  const toScreen = (p: Point) => ({
-    x: world.x + p.x * world.scale.x,
-    y: world.y + p.y * world.scale.y,
-  });
-  const toWorld = (p: Point) => ({
-    x: (p.x - world.x) / world.scale.x,
-    y: (p.y - world.y) / world.scale.y,
-  });
+  const toScreen = (p: Point) => worldToScreen(world, p);
+  const toWorld = (p: Point) => screenToWorld(world, p);
   // Size label; positioned in `draw`.
   const label = document.createElement("div");
   label.hidden = true;

@@ -23,6 +23,7 @@ import {
   snapThreshold,
   type Guide,
 } from "./snap";
+import { screenToWorld } from "./viewport";
 
 // iris-400, the app's accent.
 export const SELECTION_COLOR = 0x8b7cff;
@@ -185,10 +186,7 @@ export function setupSelection(
     const rect = host.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
-  const toWorld = (p: Point) => ({
-    x: (p.x - world.x) / world.scale.x,
-    y: (p.y - world.y) / world.scale.y,
-  });
+  const toWorld = (p: Point) => screenToWorld(world, p);
 
   // Capture: pan stops the bubbling event while Space is held, and the hover
   // needs the pointer's position when Space is released.

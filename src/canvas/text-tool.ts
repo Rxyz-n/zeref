@@ -21,7 +21,7 @@ import {
   loadFonts,
   TEXT_FONT_FAMILY,
 } from "./text-layout";
-import { zoomOf } from "./viewport";
+import { screenToWorld, worldToScreen, zoomOf } from "./viewport";
 
 // Screen px a press may move and still count as a click, not a drag.
 const CLICK_SLOP = 4;
@@ -136,14 +136,8 @@ export function setupTextTool(
     textarea: HTMLTextAreaElement;
   } | null = null;
 
-  const toWorld = (p: Point) => ({
-    x: (p.x - world.x) / world.scale.x,
-    y: (p.y - world.y) / world.scale.y,
-  });
-  const toScreen = (p: Point) => ({
-    x: world.x + p.x * world.scale.x,
-    y: world.y + p.y * world.scale.y,
-  });
+  const toWorld = (p: Point) => screenToWorld(world, p);
+  const toScreen = (p: Point) => worldToScreen(world, p);
   const pointerAt = (e: MouseEvent) => {
     const rect = host.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };

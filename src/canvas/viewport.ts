@@ -22,10 +22,10 @@ export interface Camera {
 }
 
 // A world point on screen, in host coordinates, and back.
-export function toScreen(world: Container, p: Point): Point {
+export function worldToScreen(world: Container, p: Point): Point {
   return { x: world.x + p.x * world.scale.x, y: world.y + p.y * world.scale.y };
 }
-export function toWorld(world: Container, p: Point): Point {
+export function screenToWorld(world: Container, p: Point): Point {
   return {
     x: (p.x - world.x) / world.scale.x,
     y: (p.y - world.y) / world.scale.y,

@@ -3,7 +3,7 @@ import type { Container } from "pixi.js";
 import type { Point } from "./geometry";
 import type { Groups } from "./groups";
 import { gapKey } from "./layout-gaps";
-import { toScreen } from "./viewport";
+import { worldToScreen } from "./viewport";
 
 // From the clicked point up to the gap input, in screen px, so it clears
 // the pointer.
@@ -41,7 +41,7 @@ export function setupGapInput(
     gapAnchor.hidden = !gapInput;
     if (!gapInput) return;
     const rect = host.getBoundingClientRect();
-    const p = toScreen(world, gapInput.at);
+    const p = worldToScreen(world, gapInput.at);
     gapAnchor.style.left = `${rect.left + p.x}px`;
     gapAnchor.style.top = `${rect.top + p.y - GAP_INPUT_OFFSET}px`;
     gapAnchor.style.transform = "translate(-50%, -100%)";

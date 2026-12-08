@@ -25,6 +25,7 @@ import {
 import { hitTest } from "./selection";
 import { GUIDE_COLOR } from "./snap";
 import { EDGE_HIT, HANDLE_HIT } from "./transform";
+import { screenToWorld, worldToScreen } from "./viewport";
 
 // iris-300: the accent scale, lighter than the selection's iris-400, so the
 // frame reads apart from it.
@@ -173,14 +174,8 @@ export function setupLayoutGroups(
     signal,
   );
 
-  const toScreen = (p: Point) => ({
-    x: world.x + p.x * world.scale.x,
-    y: world.y + p.y * world.scale.y,
-  });
-  const toWorld = (p: Point) => ({
-    x: (p.x - world.x) / world.scale.x,
-    y: (p.y - world.y) / world.scale.y,
-  });
+  const toScreen = (p: Point) => worldToScreen(world, p);
+  const toWorld = (p: Point) => screenToWorld(world, p);
   const pointerAt = (e: MouseEvent) => {
     const rect = host.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };

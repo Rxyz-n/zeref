@@ -3,7 +3,7 @@ import type { Container, Graphics } from "pixi.js";
 import type { BoardItem } from "./board-item";
 import { boundsOf, intersects, type Point, type Rect } from "./geometry";
 import { ancestorsOf, groupFrames, type Groups } from "./groups";
-import { zoomOf } from "./viewport";
+import { screenToWorld, worldToScreen, zoomOf } from "./viewport";
 
 // Alignment guides, apart from the selection's iris. Same as the `guide`
 // color token in src/styles/index.css.
@@ -37,10 +37,7 @@ export function snapTargets(
   world: Container,
   screen: { width: number; height: number },
 ): Rect[] {
-  const toWorld = (p: Point) => ({
-    x: (p.x - world.x) / world.scale.x,
-    y: (p.y - world.y) / world.scale.y,
-  });
+  const toWorld = (p: Point) => screenToWorld(world, p);
   const area = boundsOf([
     toWorld({ x: 0, y: 0 }),
     toWorld({ x: screen.width, y: screen.height }),
@@ -145,10 +142,7 @@ export function drawGuides(
   world: Container,
 ) {
   if (!guides.length) return;
-  const toScreen = (p: Point) => ({
-    x: world.x + p.x * world.scale.x,
-    y: world.y + p.y * world.scale.y,
-  });
+  const toScreen = (p: Point) => worldToScreen(world, p);
   for (const { axis, at, from, to } of guides) {
     const a = toScreen(axis === "x" ? { x: at, y: from } : { x: from, y: at });
     const b = toScreen(axis === "x" ? { x: at, y: to } : { x: to, y: at });

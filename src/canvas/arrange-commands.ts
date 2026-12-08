@@ -15,7 +15,7 @@ import { flipItems, matchHeights, type Block } from "./item-edits";
 import { poseOf } from "./item-tween";
 import { hitTest } from "./selection";
 import type { StructureCommands } from "./structure-commands";
-import { zoomOf, type Camera } from "./viewport";
+import { worldToScreen, zoomOf, type Camera } from "./viewport";
 
 // Screen px the arrow keys move the selection, and with Shift, as in Figma.
 // On screen, not on the board, so they feel the same at any zoom: boards of
@@ -197,10 +197,7 @@ export function setupArrangeCommands(
     itemTween.start(
       items.map((item, i) => ({ item, from: from[i], to: poseOf(item) })),
     );
-    const toScreen = (p: Point) => ({
-      x: world.x + p.x * world.scale.x,
-      y: world.y + p.y * world.scale.y,
-    });
+    const toScreen = (p: Point) => worldToScreen(world, p);
     const a = toScreen({ x: box.left, y: box.top });
     const b = toScreen({ x: box.right, y: box.bottom });
     if (
