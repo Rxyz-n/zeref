@@ -22,8 +22,6 @@ import { zoomOf } from "./viewport";
 const CLICK_SLOP = 4;
 // Screen px the font size of new text is about, before rounding.
 const NEW_FONT_SCREEN_SIZE = 24;
-// Px the textarea is wider than the frame, for the caret (see `place`).
-const CARET_ROOM = 1;
 // Gap between the box being drawn and its size label, in screen px.
 const LABEL_GAP = 8;
 
@@ -298,6 +296,10 @@ export function setupTextTool(
       lineHeight: String(LINE_HEIGHT),
       overflowWrap: "anywhere",
       wordBreak: "normal",
+      // As wrapText breaks lines: Japanese by the strict rules, and
+      // full-width marks keep their width, as on the canvas.
+      lineBreak: "strict",
+      textSpacingTrim: "space-all",
       transformOrigin: "50% 50%",
     });
     textarea.addEventListener("input", () => {
@@ -343,25 +345,29 @@ export function setupTextTool(
   const place = () => {
     if (!editing) return;
     const { text, textarea } = editing;
-    const top = text.blockTop();
-    const height = text.blockHeight();
-    const center = toScreen(text.toWorld({ x: 0, y: top + height / 2 }));
-    const rect = host.getBoundingClientRect();
-    const angle = world.scale.x < 0 ? -text.rotation : text.rotation;
     const wrap = text.resize !== "auto-width";
     const color = text.grayscale ? grayscaleColor(text.color) : text.color;
+    const block = text.blockHeight();
     Object.assign(textarea.style, {
-      // Chrome keeps room for the caret at the end of each line, which
-      // would wrap lines that just fit the frame.
-      width: `${text.width + CARET_ROOM}px`,
-      height: `${height}px`,
+      width: `${text.width}px`,
+      height: `${block}px`,
       fontSize: `${text.fontSize}px`,
       color,
       caretColor: color,
       textAlign: text.align,
       whiteSpace: wrap ? "pre-wrap" : "pre",
-      transform: `translate(${rect.left + center.x}px, ${rect.top + center.y}px) translate(-50%, -50%) rotate(${angle}rad) scale(${zoomOf(world)})`,
     });
+    // Lines the browser breaks into more than the canvas still all show:
+    // the textarea grows down to fit them.
+    const more =
+      textarea.scrollHeight > block + (text.fontSize * LINE_HEIGHT) / 2;
+    const height = more ? textarea.scrollHeight : block;
+    textarea.style.height = `${height}px`;
+    const top = text.blockTop();
+    const center = toScreen(text.toWorld({ x: 0, y: top + height / 2 }));
+    const rect = host.getBoundingClientRect();
+    const angle = world.scale.x < 0 ? -text.rotation : text.rotation;
+    textarea.style.transform = `translate(${rect.left + center.x}px, ${rect.top + center.y}px) translate(-50%, -50%) rotate(${angle}rad) scale(${zoomOf(world)})`;
     // A line wider than the box would scroll it.
     textarea.scrollLeft = 0;
     textarea.scrollTop = 0;

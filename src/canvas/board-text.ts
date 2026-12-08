@@ -6,8 +6,8 @@ import { grayscaleColor } from "./grayscale";
 import {
   baselineShift,
   fontEpoch,
-  layoutText,
   LINE_HEIGHT,
+  linesWidth,
   TEXT_FONT_FAMILY,
   textFont,
   wrapText,
@@ -163,13 +163,10 @@ export class BoardText extends BoardItem {
   fit() {
     if (this.resize === "fixed") return;
     const auto = this.resize === "auto-width";
-    const block = layoutText(
-      this.text,
-      this.fontSize,
-      auto ? null : this.width,
-    );
-    const width = auto ? Math.max(1, Math.ceil(block.width)) : this.width;
-    const height = block.height;
+    const width = auto
+      ? Math.max(1, Math.ceil(linesWidth(this.lines(), this.fontSize)))
+      : this.width;
+    const height = this.blockHeight();
     const dx = auto
       ? ((width - this.width) / 2) *
         (this.align === "left" ? 1 : this.align === "right" ? -1 : 0)

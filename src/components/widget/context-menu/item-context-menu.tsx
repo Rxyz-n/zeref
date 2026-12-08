@@ -16,11 +16,13 @@ import {
 export interface ItemContextMenuProps {
   // Where the menu was opened, in client coordinates.
   at: { x: number; y: number };
+  // Runs `action` once the menu has closed and let go of focus.
+  onAfterClose: (action: () => void) => void;
 }
 
 // Rows of the right-click menu on an item; they act on the selection, which
 // the right-click has already set. Goes inside CanvasContextMenu's content.
-export function ItemContextMenu({ at }: ItemContextMenuProps) {
+export function ItemContextMenu({ at, onAfterClose }: ItemContextMenuProps) {
   const { t } = useTranslation();
   const canvas = useBoardStore((s) => s.canvas);
   const canArrange = useBoardStore(selectCanArrange);
@@ -34,7 +36,10 @@ export function ItemContextMenu({ at }: ItemContextMenuProps) {
     <>
       {selectedText && (
         <>
-          <ContextMenuItem onSelect={() => canvas?.editText()}>
+          {/* The text's field takes focus, which the open menu would trap. */}
+          <ContextMenuItem
+            onSelect={() => onAfterClose(() => canvas?.editText())}
+          >
             {t("toolbar.editText")}
             <ContextMenuShortcut>
               {formatShortcut(SHORTCUTS.editText)}

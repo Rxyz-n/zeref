@@ -33,39 +33,75 @@ function measure(text: string, fontSize: number) {
   return context.measureText(text).width;
 }
 
-// Characters a line may not start with (closing marks, small kana), or not
-// end with (opening marks), as browsers' Japanese line breaking keeps them.
+// Widths of short pieces of text, by font size: lines are made of the same
+// words and characters again and again.
+const pieceWidths = new Map<number, Map<string, number>>();
+// Longer pieces are measured each time, not kept.
+const PIECE_MAX_LENGTH = 32;
+function pieceWidth(piece: string, fontSize: number) {
+  if (piece.length > PIECE_MAX_LENGTH) return measure(piece, fontSize);
+  let widths = pieceWidths.get(fontSize);
+  if (!widths) pieceWidths.set(fontSize, (widths = new Map()));
+  let width = widths.get(piece);
+  if (width === undefined) {
+    if (widths.size >= 10_000) widths.clear();
+    width = measure(piece, fontSize);
+    widths.set(piece, width);
+  }
+  return width;
+}
+
+// Whether a line `width` px wide fits in `maxWidth`, as browsers lay it out:
+// both cut to 1/64 px.
+const within = (width: number, maxWidth: number) =>
+  Math.floor(width * 64) <= Math.floor(maxWidth * 64);
+
+// Characters a line may not start with (closing marks, small kana, `/`), or
+// not end with (opening marks), as browsers' line breaking keeps them
+// with `line-break: strict`, which the textarea editing the text uses.
 const NO_START = new Set(
-  "、。，．・：；？！ー〜」』）】〉》〕｝］’”ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ,.:;?!)]}%",
+  "、。，．・：；？！ー〜」』）】〉》〕｝］’”ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ,.:;?!)]}%/",
 );
 const NO_END = new Set("「『（【〈《〔｛［‘“([{");
-// Scripts written without spaces, which break between any two characters.
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}　-〿＀-￯]/u;
+// Hyphens and dashes: a line may break after one, not before it unless
+// after a space (`well-known`, `2026-12-08`).
+const HYPHENS = new Set("-‐–");
+// Marks a line may break after, inside a word: hyphens, `?` and `!`
+// (`path?query`).
+const BREAK_AFTER = new Set([...HYPHENS, "?", "!"]);
+// Scripts written without spaces, and emoji, which break between any two
+// characters.
+const CJK =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}　-〿＀-￯\p{Emoji_Presentation}]/u;
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 // Pieces of a paragraph a line may break after: a word with the spaces
-// after it, or a CJK character, kept together with the marks that can't be
-// split from it.
+// after it, a part of a word up to a hyphen, `?` or `!`, or a CJK character
+// or emoji, kept together with the marks that can't be split from it.
 function breakUnits(paragraph: string) {
   const units: string[] = [];
   let unit = "";
-  let glue = false;
+  let last = "";
   for (const { segment } of graphemes.segment(paragraph)) {
     const space = /^\s+$/.test(segment);
-    const cjk = CJK.test(segment);
+    const afterSpace = /\s$/.test(last);
     const startsNew =
       unit !== "" &&
-      !glue &&
+      !NO_END.has(last) &&
       !NO_START.has(segment) &&
       !space &&
-      (cjk || /\s$/.test(unit) || CJK.test(unit.at(-1)!));
+      !(HYPHENS.has(segment) && !afterSpace) &&
+      (afterSpace ||
+        CJK.test(segment) ||
+        CJK.test(last) ||
+        BREAK_AFTER.has(last));
     if (startsNew) {
       units.push(unit);
       unit = "";
     }
     unit += segment;
-    glue = NO_END.has(segment);
+    last = segment;
   }
   if (unit) units.push(unit);
   return units;
@@ -83,27 +119,44 @@ export function wrapText(
   const paragraphs = text.split("\n");
   if (maxWidth === null) return paragraphs;
   const lines: string[] = [];
+  // A line is narrower than the sum of its pieces' widths by its kerning
+  // across them, often by most of a letter when a long word breaks between
+  // characters, but wider by less than this.
+  const slack = fontSize / 4;
   for (const paragraph of paragraphs) {
     let line = "";
-    const fits = (s: string) => measure(s.trimEnd(), fontSize) <= maxWidth;
+    // The sum of the widths of the line's pieces.
+    let width = 0;
+    // Whether `piece` fits after the line, spaces at its end hanging. Told
+    // by the sum of widths well inside the edge, measured otherwise.
+    const fits = (piece: string) => {
+      const sum = width + pieceWidth(piece.trimEnd(), fontSize);
+      if (sum < maxWidth - slack) return true;
+      return within(measure((line + piece).trimEnd(), fontSize), maxWidth);
+    };
+    const add = (piece: string) => {
+      line += piece;
+      width += pieceWidth(piece, fontSize);
+    };
+    const breakLine = () => {
+      lines.push(line.trimEnd());
+      line = "";
+      width = 0;
+    };
     for (const unit of breakUnits(paragraph)) {
-      if (fits(line + unit)) {
-        line += unit;
+      if (fits(unit)) {
+        add(unit);
         continue;
       }
-      if (line) lines.push(line.trimEnd());
-      line = "";
+      if (line) breakLine();
       if (fits(unit)) {
-        line = unit;
+        add(unit);
         continue;
       }
       // Too long for a line of its own: breaks between characters.
       for (const { segment } of graphemes.segment(unit)) {
-        if (line && !fits(line + segment)) {
-          lines.push(line.trimEnd());
-          line = "";
-        }
-        line += segment;
+        if (line && !fits(segment)) breakLine();
+        add(segment);
       }
     }
     lines.push(line.trimEnd());
@@ -111,18 +164,9 @@ export function wrapText(
   return lines;
 }
 
-// Lines of `text` and the size of the block they make, in board px.
-export function layoutText(
-  text: string,
-  fontSize: number,
-  maxWidth: number | null,
-) {
-  const lines = wrapText(text, fontSize, maxWidth);
-  return {
-    lines,
-    width: Math.max(0, ...lines.map((line) => measure(line, fontSize))),
-    height: lines.length * fontSize * LINE_HEIGHT,
-  };
+// Width of the widest of `lines` at `fontSize`, in board px.
+export function linesWidth(lines: string[], fontSize: number) {
+  return Math.max(0, ...lines.map((line) => measure(line, fontSize)));
 }
 
 // Shift down that puts Pixi's baseline where CSS puts it, in board px at
@@ -156,6 +200,7 @@ document.fonts.addEventListener("loadingdone", () => {
   fontLoads++;
   // A context keeps the font it resolved when `font` was set.
   context = null;
+  pieceWidths.clear();
   shifts.clear();
   CanvasTextMetrics.clearMetrics();
 });

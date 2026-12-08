@@ -1085,6 +1085,10 @@ export function mountBoardCanvas(
         selection.setPanelHover(id === null ? null : outlineOf(id));
         requestRender();
       };
+      // Whether the board's shortcuts wait: cropping, or editing text. Keys
+      // reach the board mid-edit only when the text's field has lost focus,
+      // and would act on the item being edited.
+      const keysBusy = () => crop.isCropping() || textTool!.isEditing();
       window.addEventListener(
         "keydown",
         (e) => {
@@ -1094,7 +1098,7 @@ export function mountBoardCanvas(
           const isUndo = matchesShortcut(e, SHORTCUTS.undo);
           if (isUndo || matchesShortcut(e, SHORTCUTS.redo)) {
             // Text fields keep their own undo.
-            if (isTextField(e.target)) return;
+            if (isTextField(e.target) || textTool!.isEditing()) return;
             e.preventDefault();
             if (isUndo) undo();
             else redo();
@@ -1132,7 +1136,7 @@ export function mountBoardCanvas(
         "keydown",
         (e) => {
           if (!matchesShortcut(e, SHORTCUTS.delete)) return;
-          if (isTextField(e.target) || crop.isCropping()) return;
+          if (isTextField(e.target) || keysBusy()) return;
           if (!selected.size || e.repeat) return;
           e.preventDefault();
           removeSelected();
@@ -1143,7 +1147,7 @@ export function mountBoardCanvas(
         "keydown",
         (e) => {
           if (!matchesShortcut(e, SHORTCUTS.opacity)) return;
-          if (isTextField(e.target) || crop.isCropping()) return;
+          if (isTextField(e.target) || keysBusy()) return;
           // Held keys would read as typing the digit twice.
           if (!selected.size || e.repeat) return;
           e.preventDefault();
@@ -1189,7 +1193,7 @@ export function mountBoardCanvas(
         "keydown",
         (e) => {
           if (!matchesShortcut(e, SHORTCUTS.flipSelection)) return;
-          if (isTextField(e.target) || crop.isCropping()) return;
+          if (isTextField(e.target) || keysBusy()) return;
           // Held keys would flip back and forth.
           if (!selected.size || e.repeat) return;
           e.preventDefault();
@@ -1211,7 +1215,7 @@ export function mountBoardCanvas(
           // layout group takes the plain arrow keys for a child it moves in
           // its rows.
           if (e.defaultPrevented || isTextField(e.target)) return;
-          if (crop.isCropping() || !selected.size) return;
+          if (keysBusy() || !selected.size) return;
           e.preventDefault();
           // A drag in progress would commit over it, like undo.
           if (pressed) return;
@@ -1278,7 +1282,7 @@ export function mountBoardCanvas(
         (e) => {
           const toFront = matchesShortcut(e, SHORTCUTS.bringToFront);
           if (!toFront && !matchesShortcut(e, SHORTCUTS.sendToBack)) return;
-          if (isTextField(e.target) || crop.isCropping()) return;
+          if (isTextField(e.target) || keysBusy()) return;
           if (!selected.size) return;
           e.preventDefault();
           // A drag in progress would commit over it, like undo.
@@ -1292,7 +1296,7 @@ export function mountBoardCanvas(
         (e) => {
           const forward = matchesShortcut(e, SHORTCUTS.bringForward);
           if (!forward && !matchesShortcut(e, SHORTCUTS.sendBackward)) return;
-          if (isTextField(e.target) || crop.isCropping()) return;
+          if (isTextField(e.target) || keysBusy()) return;
           if (!selected.size) return;
           // Also stops the browser's back and forward on macOS (⌘ [ and ⌘ ]).
           e.preventDefault();
@@ -1422,7 +1426,7 @@ export function mountBoardCanvas(
           // Even with nothing to group: the browser would find in the page.
           e.preventDefault();
           // A drag in progress would commit over it, like undo.
-          if (crop.isCropping() || pressed || e.repeat) return;
+          if (keysBusy() || pressed || e.repeat) return;
           if (selected.size) groupSelected();
         },
         { signal: listeners.signal },
@@ -1461,7 +1465,7 @@ export function mountBoardCanvas(
           // previous match.
           e.preventDefault();
           // A drag in progress would commit over it, like undo.
-          if (crop.isCropping() || pressed || e.repeat) return;
+          if (keysBusy() || pressed || e.repeat) return;
           ungroupSelected();
         },
         { signal: listeners.signal },
@@ -1478,7 +1482,7 @@ export function mountBoardCanvas(
           }
           // Not an Enter a menu took.
           if (e.defaultPrevented || isTextField(e.target)) return;
-          if (crop.isCropping() || pressed) return;
+          if (keysBusy() || pressed) return;
           const units = [...selectionIds()];
           if (toParent) {
             if (units.every((id) => parentOf(id) === null)) return;
@@ -1544,7 +1548,7 @@ export function mountBoardCanvas(
           // Even with nothing to arrange: the browser would print the page.
           e.preventDefault();
           // A drag in progress would commit over it, like undo.
-          if (crop.isCropping() || pressed || e.repeat) return;
+          if (keysBusy() || pressed || e.repeat) return;
           arrangeSelected(tight);
         },
         { signal: listeners.signal },
@@ -1595,7 +1599,7 @@ export function mountBoardCanvas(
           if (isTextField(e.target)) return;
           e.preventDefault();
           // A drag in progress would commit over it, like undo.
-          if (crop.isCropping() || pressed || e.repeat) return;
+          if (keysBusy() || pressed || e.repeat) return;
           layoutSelected();
         },
         { signal: listeners.signal },
@@ -1671,7 +1675,7 @@ export function mountBoardCanvas(
         "keydown",
         (e) => {
           if (!matchesShortcut(e, SHORTCUTS.matchHeight)) return;
-          if (isTextField(e.target) || crop.isCropping()) return;
+          if (isTextField(e.target) || keysBusy()) return;
           e.preventDefault();
           // A drag in progress would commit over it, like undo.
           if (pressed || e.repeat) return;
@@ -1711,7 +1715,7 @@ export function mountBoardCanvas(
         "keydown",
         (e) => {
           if (!matchesShortcut(e, SHORTCUTS.togglePlayback)) return;
-          if (isTextField(e.target) || crop.isCropping() || e.repeat) return;
+          if (isTextField(e.target) || keysBusy() || e.repeat) return;
           const targets = selectedPlayable();
           if (!targets.length) return;
           e.preventDefault();
@@ -1724,7 +1728,7 @@ export function mountBoardCanvas(
         "keydown",
         (e) => {
           if (!matchesShortcut(e, SHORTCUTS.toggleMute)) return;
-          if (isTextField(e.target) || crop.isCropping() || e.repeat) return;
+          if (isTextField(e.target) || keysBusy() || e.repeat) return;
           const targets = [...selected].filter(
             (image) =>
               image instanceof BoardImage && image.asset.kind === "video",
@@ -1744,7 +1748,7 @@ export function mountBoardCanvas(
             : matchesShortcut(e, SHORTCUTS.nextFrame)
               ? 1
               : 0;
-          if (!delta || isTextField(e.target) || crop.isCropping()) return;
+          if (!delta || isTextField(e.target) || keysBusy()) return;
           if (!selectedPlayable().length) return;
           e.preventDefault();
           // Held down, it keeps stepping.
@@ -1939,7 +1943,7 @@ export function mountBoardCanvas(
           const isCut = matchesShortcut(e, SHORTCUTS.cut);
           if (!isCopy && !isCut) return;
           // Text fields keep their own clipboard.
-          if (isTextField(e.target) || crop.isCropping()) return;
+          if (isTextField(e.target) || keysBusy()) return;
           // Nothing to do: leave the key to the browser.
           if (!selected.size) return;
           e.preventDefault();
@@ -1956,7 +1960,7 @@ export function mountBoardCanvas(
         "paste",
         (e) => {
           // Text fields keep their own clipboard.
-          if (isTextField(e.target) || crop.isCropping()) return;
+          if (isTextField(e.target) || keysBusy()) return;
           // Media in the system clipboard wins over items copied on the board.
           const files = [...(e.clipboardData?.files ?? [])].filter((file) =>
             isMediaType(file.type),
@@ -1994,7 +1998,7 @@ export function mountBoardCanvas(
           // page.
           e.preventDefault();
           // A drag in progress would commit over it, like undo.
-          if (crop.isCropping() || pressed || !selected.size) return;
+          if (keysBusy() || pressed || !selected.size) return;
           duplicateSelected();
         },
         { signal: listeners.signal },

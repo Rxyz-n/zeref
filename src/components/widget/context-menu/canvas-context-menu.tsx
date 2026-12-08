@@ -31,6 +31,8 @@ export function CanvasContextMenu({
   // Outside the menu content, which unmounts on close, before a file is
   // picked.
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Runs once the menu has closed and let go of focus.
+  const afterCloseRef = useRef<(() => void) | null>(null);
 
   return (
     <>
@@ -45,12 +47,19 @@ export function CanvasContextMenu({
           {children}
         </ContextMenuTrigger>
         <ContextMenuContent
-          // The board takes no focus to return to, and "Edit Text" has just
-          // focused the text's field, which taking focus back would close.
-          onCloseAutoFocus={(e) => e.preventDefault()}
+          // The board takes no focus to return to. "Edit Text" focuses the
+          // text's field only now: while open, the menu traps focus.
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            afterCloseRef.current?.();
+            afterCloseRef.current = null;
+          }}
         >
           {target.onItem ? (
-            <ItemContextMenu at={target.at} />
+            <ItemContextMenu
+              at={target.at}
+              onAfterClose={(action) => (afterCloseRef.current = action)}
+            />
           ) : (
             <BoardContextMenu
               at={target.at}
