@@ -111,3 +111,5 @@ export function createItemTween() {
     },
   };
 }
+
+export type ItemTween = ReturnType<typeof createItemTween>;

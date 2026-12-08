@@ -761,6 +761,8 @@ export function createHistory(
   };
 }
 
+export type History = ReturnType<typeof createHistory>;
+
 // A group's rows from its doc fields; null for a plain group, or one whose
 // fields are half written.
 function layoutOf(fields: GroupFields): GroupLayout | null {

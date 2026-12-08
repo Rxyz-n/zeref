@@ -12,8 +12,9 @@ import { loadAsset } from "@/storage/assets";
 import { boardDownscaleImages, itemRefs } from "@/storage/board-doc";
 import { holdRefs } from "@/storage/cleanup";
 
-import { arrangeItems } from "./arrange";
+import { setupArrangeCommands } from "./arrange-commands";
 import { setupAutoPan } from "./auto-pan";
+import type { BoardContext } from "./board-context";
 import { BoardImage } from "./board-image";
 import type { BoardItem, ItemType } from "./board-item";
 import { BoardText, TEXT_MAX_LENGTH } from "./board-text";
@@ -21,40 +22,35 @@ import { createCameraTween } from "./camera-tween";
 import { setupCrop } from "./crop";
 import { updateImages } from "./culling";
 import { boundsOf, rectCorners, type Point } from "./geometry";
-import { drawGrid, nextGridLine, snapBox, type GridSnap } from "./grid";
+import { drawGrid, snapBox, type GridSnap } from "./grid";
 import { createGroupLayers } from "./group-layers";
 import {
   ancestorsOf,
   boundsWithFrames,
   childrenOf,
-  flatten,
-  frameInset,
   groupsIn,
   imagesIn,
   itemsBox,
   layerOrder,
-  NO_STYLE,
-  reorderInParents,
-  sameStyle,
   selectionUnits,
   sortByTree,
   type Group,
-  type GroupLayout,
   type Groups,
   type GroupStyle,
 } from "./groups";
 import { createHistory } from "./history";
 import { VARIANT_SIDE, type ImageAsset } from "./image-asset";
 import { importAsset } from "./import-asset";
-import { flipItems, matchHeights, type Block } from "./item-edits";
-import { createItemTween, poseOf, type ItemPose } from "./item-tween";
+import { createItemTween, type ItemPose } from "./item-tween";
 import { setupLayoutGroups } from "./layout-group";
 import { createLayouts } from "./layout-groups";
 import { setupPanZoom } from "./pan-zoom";
 import { createPlayback } from "./playback";
 import { hitTest, setupSelection } from "./selection";
+import { setupStructureCommands } from "./structure-commands";
+import { setupStyleCommands } from "./style-commands";
 import { loadFonts } from "./text-layout";
-import { newText, saveTextAlignDefaults, setupTextTool } from "./text-tool";
+import { newText, setupTextTool } from "./text-tool";
 import { renderThumbnail } from "./thumbnail";
 import { setupTransform } from "./transform";
 import type {
@@ -115,18 +111,6 @@ const ADD_CONCURRENCY = matchMedia("(pointer: coarse)").matches
     );
 // Opacity of images still being added.
 const PENDING_ALPHA = 0.5;
-
-// Ms after an opacity digit within which a second one makes a two-digit
-// percent.
-const OPACITY_TYPING_MS = 500;
-
-// Screen px the arrow keys move the selection, and with Shift, as in Figma.
-// On screen, not on the board, so they feel the same at any zoom: boards of
-// large photos are usually viewed far below 100%.
-const NUDGE = 1;
-const NUDGE_SHIFT = 10;
-// Grid cells Shift + arrow moves the selection when snapping to the grid.
-const NUDGE_SHIFT_CELLS = 4;
 
 // Items last copied or cut, in z-order, as they were then. Off any board and
 // never drawn; paste adds clones of them. Kept for the tab, so items paste
@@ -234,21 +218,9 @@ export function mountBoardCanvas(
     images: imagesIn([id], images, groups),
     box: groups.has(id),
   });
-  // Last opacity digit, while a second one may still follow: when, on which
-  // images and groups, and whether it added an undo step for the second to
-  // fold into.
-  let opacityDigit: {
-    digit: number;
-    time: number;
-    targets: (BoardItem | Group)[];
-    committed: boolean;
-  } | null = null;
-  // Whether the last undo step is a nudge, so a held arrow key's repeats
-  // fold into it.
-  let nudging = false;
-  // Group and fields of the last merged style change, so the next one
-  // folds into its undo step.
-  let styleRun: string | null = null;
+  // Ends the runs of opacity digits, nudges and style changes, so the next
+  // change is its own undo step; set once Pixi is ready.
+  let endRuns = () => {};
   // Editing layout groups on the board; set once Pixi is ready.
   let layoutUi: ReturnType<typeof setupLayoutGroups> | null = null;
   // Black and white as the toolbar shows it: whether every image is. An
@@ -345,9 +317,7 @@ export function mountBoardCanvas(
     (canUndo, canRedo) => {
       // Any other change ends the two-digit typing, the held nudge and the
       // runs of gap and style changes.
-      opacityDigit = null;
-      nudging = false;
-      styleRun = null;
+      endRuns();
       layoutUi?.endRun();
       for (const [image, pose] of layouts.takeMoves()) {
         if (!relaidOut.has(image)) relaidOut.set(image, pose);
@@ -497,6 +467,26 @@ export function mountBoardCanvas(
     setLoop,
     setSpeed,
   } = createPlayback(selected, () => getMaxTextureSide(app), requestRender);
+  const ctx: BoardContext = {
+    app,
+    host,
+    world,
+    images,
+    groups,
+    selected,
+    history,
+    layouts,
+    itemTween,
+    events,
+    signal: listeners.signal,
+    grid: () => grid,
+    isPressed: () => pressed,
+    selectionIds,
+    parentOf,
+    pick: (ids) => (picked = { ids, images: new Set(selected) }),
+    updateHover: () => updateHover(),
+    requestRender,
+  };
 
   // The element of the playback bar and the group bar; `reportBars` places
   // it under the GIF or video, or above the group's top-left.
@@ -838,17 +828,33 @@ export function mountBoardCanvas(
         },
         { signal: listeners.signal },
       );
-      // Takes the selection off the board as one undo step.
-      const removeSelected = () => {
-        // The commit destroys them; undo makes them again from the doc.
-        const removed = [...selected];
-        for (const image of removed) {
-          images.splice(images.indexOf(image), 1);
-          world.removeChild(image.view);
-        }
-        selected.clear();
-        updateHover();
-        history.commit(removed);
+      const structure = setupStructureCommands(ctx);
+      const {
+        removeSelected,
+        stepSelected,
+        reorderSelected,
+        groupSelected,
+        ungroupSelected,
+        moveSelected,
+      } = structure;
+      const arrange = setupArrangeCommands(
+        ctx,
+        structure,
+        isLaidOut,
+        selectedItemOf,
+        moveCamera,
+      );
+      const {
+        flipSelected,
+        nudge,
+        arrangeSelected,
+        layoutSelected,
+        matchHeightSelected,
+      } = arrange;
+      const style = setupStyleCommands(ctx);
+      endRuns = () => {
+        style.endRun();
+        arrange.endRun();
       };
       window.addEventListener(
         "keydown",
@@ -871,39 +877,7 @@ export function mountBoardCanvas(
           e.preventDefault();
           // A drag in progress would commit over it, like undo.
           if (pressed) return;
-          const digit = Number(e.code.at(-1));
-          // As in Figma, a group selected whole takes the opacity itself.
-          const byId = new Map(images.map((image) => [image.id, image]));
-          const targets: (BoardItem | Group)[] = [...selectionIds()].map(
-            (id) => groups.get(id) ?? byId.get(id)!,
-          );
-          const current = new Set(targets);
-          const last = opacityDigit;
-          // A second digit soon after, on the same items, makes a
-          // two-digit percent: 1 then 1 is 11%, 0 then 0 is 0%.
-          const typed =
-            last !== null &&
-            e.timeStamp - last.time < OPACITY_TYPING_MS &&
-            last.targets.length === targets.length &&
-            last.targets.every((target) => current.has(target));
-          const opacity = typed
-            ? (last.digit * 10 + digit) / 100
-            : digit === 0
-              ? 1
-              : digit / 10;
-          const setOpacity = () => {
-            for (const target of targets) target.opacity = opacity;
-          };
-          setOpacity();
-          if (typed) {
-            // Both digits undo as one step.
-            if (last.committed) history.amend();
-            else history.commit();
-            opacityDigit = null;
-          } else {
-            const committed = history.commit();
-            opacityDigit = { digit, time: e.timeStamp, targets, committed };
-          }
+          style.typeOpacity(Number(e.code.at(-1)), e.timeStamp);
         },
         { signal: listeners.signal },
       );
@@ -922,10 +896,6 @@ export function mountBoardCanvas(
         },
         { signal: listeners.signal },
       );
-      const flipSelected = (vertical: boolean) => {
-        flipItems([...selected], images, groups, vertical);
-        history.commit();
-      };
       window.addEventListener(
         "keydown",
         (e) => {
@@ -938,61 +908,7 @@ export function mountBoardCanvas(
           e.preventDefault();
           // A drag in progress would commit over it, like undo.
           if (pressed) return;
-          // As a drag: not the items in layout groups. None left, it moves
-          // nothing.
-          const ids = [...selectionIds()].filter((id) => !isLaidOut(id));
-          if (!ids.length) return;
-          const moving = [...selected].filter(
-            (image) => !isLaidOut(selectedItemOf(image)),
-          );
-          // Left stays left on screen when the view is flipped.
-          const dirX =
-            (e.code === "ArrowLeft" ? -1 : e.code === "ArrowRight" ? 1 : 0) *
-            Math.sign(world.scale.x);
-          const dirY =
-            e.code === "ArrowUp" ? -1 : e.code === "ArrowDown" ? 1 : 0;
-          let dx: number;
-          let dy: number;
-          if (grid.snap) {
-            // To the next grid line, as a drag snaps the box's sides and
-            // center.
-            const box = itemsBox(ids, images, groups);
-            const centerX = (box.left + box.right) / 2;
-            const centerY = (box.top + box.bottom) / 2;
-            dx = dirX
-              ? nextGridLine(
-                  [box.left, centerX, box.right],
-                  dirX > 0 ? 1 : -1,
-                  grid.size,
-                )
-              : 0;
-            dy = dirY
-              ? nextGridLine(
-                  [box.top, centerY, box.bottom],
-                  dirY > 0 ? 1 : -1,
-                  grid.size,
-                )
-              : 0;
-            // Shift goes on a few more cells from there.
-            if (e.shiftKey) {
-              const extra = (NUDGE_SHIFT_CELLS - 1) * grid.size;
-              dx += dirX * extra;
-              dy += dirY * extra;
-            }
-          } else {
-            const step = (e.shiftKey ? NUDGE_SHIFT : NUDGE) / zoomOf(world);
-            dx = dirX * step;
-            dy = dirY * step;
-          }
-          for (const image of moving) {
-            image.x += dx;
-            image.y += dy;
-          }
-          updateHover();
-          // A held key moves as one undo step.
-          if (e.repeat && nudging) history.amend();
-          else history.commit();
-          nudging = true;
+          nudge(e.code, e.shiftKey, e.repeat);
         },
         { signal: listeners.signal },
       );
@@ -1025,118 +941,6 @@ export function mountBoardCanvas(
         },
         { signal: listeners.signal },
       );
-      // Puts the images in `order` and commits it as one undo step.
-      const commitOrder = (order: BoardItem[]) => {
-        images.splice(0, images.length, ...order);
-        // Re-adding moves it to the top, so this rebuilds the z-order.
-        for (const image of images) world.addChild(image.view);
-        updateHover();
-        history.commit();
-      };
-      // As in Figma: moves each selected item one step up or down among the
-      // items of its group, past the next unselected one. Selected items
-      // next to each other move as a block, and one already at the top or
-      // bottom stays. A group selected whole moves as one item.
-      const stepSelected = (forward: boolean) => {
-        commitOrder(
-          reorderInParents(
-            images,
-            groups,
-            selectionIds(),
-            (ids, isSelected) => {
-              // Walks from the side the items move toward, so each swap
-              // carries the unselected item along past the whole block.
-              const order = forward ? [...ids].reverse() : [...ids];
-              for (let i = 1; i < order.length; i++) {
-                if (!isSelected(order[i]) || isSelected(order[i - 1])) continue;
-                [order[i - 1], order[i]] = [order[i], order[i - 1]];
-              }
-              return forward ? order.reverse() : order;
-            },
-          ),
-        );
-      };
-      // As in Figma: moves the selection above or below every other item of
-      // its group, keeping its own order.
-      const reorderSelected = (toFront: boolean) => {
-        commitOrder(
-          reorderInParents(
-            images,
-            groups,
-            selectionIds(),
-            (ids, isSelected) => {
-              const moved = ids.filter(isSelected);
-              const rest = ids.filter((id) => !isSelected(id));
-              return toFront ? [...rest, ...moved] : [...moved, ...rest];
-            },
-          ),
-        );
-      };
-      // As in Figma: "Group 1", "Group 2"…, after the highest number taken;
-      // "Layout group 1"… for a layout group. Board data, not UI text, so
-      // the same in every language.
-      const nextGroupName = (layout: boolean) => {
-        const prefix = layout ? "Layout group" : "Group";
-        const taken = [...groups.values()].map(({ name }) =>
-          Number(new RegExp(`^${prefix} (\\d+)$`).exec(name)?.[1] ?? 0),
-        );
-        return `${prefix} ${Math.max(0, ...taken) + 1}`;
-      };
-      // As in Figma: puts the selection in a new group, where its topmost
-      // item is, in the group that item is in, and selects it. The items
-      // keep their order; unselected ones between them end up below the
-      // group. A group selected whole goes in as one item. Returns the
-      // group's id and the images in their new order, not yet committed.
-      const putInGroup = (layout: GroupLayout | null) => {
-        const units = selectionIds();
-        const topmost = images.findLast((image) => selected.has(image))!;
-        // The unit the topmost image belongs to: it, or a group it is in.
-        const top = [topmost.id, ...ancestorsOf(topmost.parentId, groups)].find(
-          (id) => units.has(id),
-        )!;
-        const parentOf = (id: string) =>
-          groups.has(id)
-            ? groups.get(id)!.parentId
-            : images.find((image) => image.id === id)!.parentId;
-        const group = {
-          id: crypto.randomUUID(),
-          parentId: parentOf(top),
-          name: nextGroupName(layout !== null),
-          opacity: 1,
-          layout,
-          style: NO_STYLE,
-        };
-        for (const image of images) {
-          if (units.has(image.id)) image.parentId = group.id;
-        }
-        for (const id of units) {
-          const inner = groups.get(id);
-          if (inner) inner.parentId = group.id;
-        }
-        groups.set(group.id, group);
-        // The new group is what is selected, even inside a group that has
-        // no other images.
-        picked = { ids: [group.id], images: new Set(selected) };
-        // Together, just above the unselected items below the topmost.
-        const at = images
-          .slice(0, images.indexOf(topmost))
-          .filter((image) => !selected.has(image)).length;
-        const rest = images.filter((image) => !selected.has(image));
-        rest.splice(at, 0, ...images.filter((image) => selected.has(image)));
-        return { id: group.id, order: rest };
-      };
-      // A layout group selected alone becomes a plain group instead, its
-      // children staying where they are; one still named as made, "Layout
-      // group N", is named as a new group.
-      const groupSelected = () => {
-        const units = [...selectionIds()];
-        const own = units.length === 1 ? groups.get(units[0]) : undefined;
-        if (!own?.layout) return commitOrder(putInGroup(null).order);
-        own.layout = null;
-        if (/^Layout group \d+$/.test(own.name))
-          own.name = nextGroupName(false);
-        commitOrder(images);
-      };
       window.addEventListener(
         "keydown",
         (e) => {
@@ -1150,31 +954,6 @@ export function mountBoardCanvas(
         },
         { signal: listeners.signal },
       );
-      // As in Figma: moves the children of each selected group up into the
-      // group's parent, one level only, and selects them in its place;
-      // other selected items stay selected. They keep the group's place in
-      // the z-order. The commit drops the emptied groups.
-      const ungroupSelected = () => {
-        const units = [...selectionIds()];
-        const ungrouped = units.filter((id) => groups.has(id));
-        if (!ungrouped.length) return;
-        const children = childrenOf(images, groups);
-        const ids = units.flatMap((id) =>
-          groups.has(id) ? (children.get(id) ?? []) : [id],
-        );
-        for (const id of ungrouped) {
-          const { parentId } = groups.get(id)!;
-          for (const image of images) {
-            if (image.parentId === id) image.parentId = parentId;
-          }
-          for (const group of groups.values()) {
-            if (group.parentId === id) group.parentId = parentId;
-          }
-        }
-        picked = { ids, images: new Set(selected) };
-        updateHover();
-        history.commit();
-      };
       window.addEventListener(
         "keydown",
         (e) => {
@@ -1219,45 +998,6 @@ export function mountBoardCanvas(
         },
         { signal: listeners.signal },
       );
-      // Moves the selection into `parentId` at `index` among its other
-      // children, keeping its own order.
-      const moveSelected = (parentId: string | null, index: number) => {
-        const units = selectionIds();
-        // Not into itself.
-        const into =
-          parentId === null
-            ? []
-            : [
-                parentId,
-                ...ancestorsOf(groups.get(parentId)?.parentId ?? null, groups),
-              ];
-        if (into.some((id) => units.has(id))) return;
-        // The other children as the layers panel counted them: a group the
-        // move empties is still among them, so `index` lands where it showed.
-        const others = (childrenOf(images, groups).get(parentId) ?? []).filter(
-          (id) => !units.has(id),
-        );
-        for (const image of images) {
-          if (units.has(image.id)) image.parentId = parentId;
-        }
-        for (const id of units) {
-          const group = groups.get(id);
-          if (group) group.parentId = parentId;
-        }
-        // The moved items keep their order among themselves.
-        const children = childrenOf(images, groups);
-        const siblings = children.get(parentId) ?? [];
-        const kept = new Set(siblings);
-        children.set(
-          parentId,
-          others
-            .toSpliced(index, 0, ...siblings.filter((id) => units.has(id)))
-            // Without the groups the move emptied.
-            .filter((id) => kept.has(id)),
-        );
-        const byId = new Map(images.map((image) => [image.id, image]));
-        commitOrder(flatten(children).map((id) => byId.get(id)!));
-      };
       window.addEventListener(
         "keydown",
         (e) => {
@@ -1272,45 +1012,6 @@ export function mountBoardCanvas(
         },
         { signal: listeners.signal },
       );
-      // Each item, by id, as a block: a group moves and scales as one,
-      // keeping its layout.
-      const blocksOf = (ids: Iterable<string>): Block[] =>
-        [...ids].map((id) => {
-          const inside = imagesIn([id], images, groups);
-          if (!groups.has(id)) return { images: inside, frame: null };
-          return {
-            images: inside,
-            frame: itemsBox([id], images, groups),
-            insets: inside.map((image) => {
-              const path = ancestorsOf(image.parentId, groups);
-              return path
-                .slice(0, path.indexOf(id) + 1)
-                .reduce(
-                  (sum, group) => sum + frameInset(groups.get(group)!.style).y,
-                  0,
-                );
-            }),
-          };
-        });
-      // Packs the selected items, or every item at the root when none is
-      // selected, into rows as one undo step, then slides the items there.
-      // Snaps to the grid when snapping. Does nothing with fewer than 2 to
-      // pack.
-      const arrangeSelected = (tight: boolean) => {
-        const blocks = blocksOf(
-          selected.size
-            ? selectionIds()
-            : (childrenOf(images, groups).get(null) ?? []),
-        );
-        if (blocks.length < 2) return;
-        const items = blocks.flatMap((block) => block.images);
-        const from = items.map(poseOf);
-        arrangeItems(blocks, tight, grid.snap ? grid.size : 0);
-        history.commit();
-        itemTween.start(
-          items.map((item, i) => ({ item, from: from[i], to: poseOf(item) })),
-        );
-      };
       window.addEventListener(
         "keydown",
         (e) => {
@@ -1323,73 +1024,6 @@ export function mountBoardCanvas(
         },
         { signal: listeners.signal },
       );
-      // Lays the selected items out in a new layout group as one undo step,
-      // then slides them there: tidies them up tightly as Ctrl/⌘ Alt P does,
-      // puts them in a group as Ctrl/⌘ G does, and stacks them in the order
-      // placed, the first on top, since z-order is the order of the rows. A
-      // plain group selected alone becomes a layout group itself, of its
-      // children. Does nothing with none selected, or a layout group alone.
-      // Pans the view to the group when it is off screen, keeping the zoom.
-      const layoutSelected = () => {
-        const units = [...selectionIds()];
-        const own = units.length === 1 ? groups.get(units[0]) : undefined;
-        if (!units.length || own?.layout) return;
-        const ids = own
-          ? (childrenOf(images, groups).get(own.id) ?? [])
-          : units;
-        const blocks = blocksOf(ids);
-        const items = blocks.flatMap((block) => block.images);
-        const from = items.map(poseOf);
-        // Its gap and row width; the grid only snaps the group as a whole.
-        const arranged = arrangeItems(blocks, true);
-        const layout = {
-          gapX: arranged.gap,
-          gapY: arranged.gap,
-          rowWidth: arranged.rowWidth,
-          wrapGap: arranged.gap,
-        };
-        let id: string;
-        let order = images;
-        if (own) {
-          own.layout = layout;
-          id = own.id;
-          picked = { ids: [id], images: new Set(selected) };
-        } else ({ id, order } = putInGroup(layout));
-        const children = childrenOf(order, groups);
-        children.set(
-          id,
-          arranged.order.map((block) => ids[blocks.indexOf(block)]).reverse(),
-        );
-        const byId = new Map(images.map((image) => [image.id, image]));
-        commitOrder(flatten(children).map((child) => byId.get(child)!));
-        // Before the slides put the images back where they were.
-        const box = itemsBox([id], images, groups);
-        itemTween.start(
-          items.map((item, i) => ({ item, from: from[i], to: poseOf(item) })),
-        );
-        const toScreen = (p: Point) => ({
-          x: world.x + p.x * world.scale.x,
-          y: world.y + p.y * world.scale.y,
-        });
-        const a = toScreen({ x: box.left, y: box.top });
-        const b = toScreen({ x: box.right, y: box.bottom });
-        if (
-          Math.min(a.x, b.x) < 0 ||
-          Math.min(a.y, b.y) < 0 ||
-          Math.max(a.x, b.x) > app.screen.width ||
-          Math.max(a.y, b.y) > app.screen.height
-        ) {
-          moveCamera({
-            zoom: zoomOf(world),
-            x:
-              app.screen.width / 2 -
-              ((box.left + box.right) / 2) * world.scale.x,
-            y:
-              app.screen.height / 2 -
-              ((box.top + box.bottom) / 2) * world.scale.y,
-          });
-        }
-      };
       window.addEventListener(
         "keydown",
         (e) => {
@@ -1402,34 +1036,6 @@ export function mountBoardCanvas(
         },
         { signal: listeners.signal },
       );
-      // Scales the selected items as one undo step, then grows or shrinks
-      // the images there: to the height of the selected item under `at`
-      // (client coordinates), else to their median height. Each keeps its
-      // center, aspect ratio and flip; a group scales as a whole. Does
-      // nothing with fewer than 2 selected items.
-      const matchHeightSelected = (at: Point | null) => {
-        const blocks = blocksOf(selectionIds());
-        if (blocks.length < 2) return;
-        let to: number | undefined;
-        if (at) {
-          const rect = host.getBoundingClientRect();
-          const hit = hitTest(images, {
-            x: (at.x - rect.left - world.x) / world.scale.x,
-            y: (at.y - rect.top - world.y) / world.scale.y,
-          });
-          const index = hit
-            ? blocks.findIndex((b) => b.images.includes(hit))
-            : -1;
-          if (index >= 0) to = index;
-        }
-        const items = blocks.flatMap((block) => block.images);
-        const from = items.map(poseOf);
-        matchHeights(blocks, to);
-        history.commit();
-        itemTween.start(
-          items.map((item, i) => ({ item, from: from[i], to: poseOf(item) })),
-        );
-      };
       window.addEventListener(
         "keydown",
         (e) => {
@@ -1761,27 +1367,6 @@ export function mountBoardCanvas(
         },
         { signal: listeners.signal },
       );
-      // Gives `group` `style`, keeping its frame's top-left: the children
-      // move by what the padding and border grew by. False when it has it
-      // already.
-      const restyle = (group: Group, style: GroupStyle) => {
-        if (sameStyle(style, group.style)) return false;
-        const was = frameInset(group.style);
-        const now = frameInset(style);
-        const dx = now.x - was.x;
-        const dy = now.y - was.y;
-        group.style = style;
-        if (dx || dy) {
-          for (const image of imagesIn([group.id], images, groups)) {
-            image.x += dx;
-            image.y += dy;
-          }
-          // So the layout groups around it don't take that for a move of
-          // the group and move it again.
-          layouts.remember();
-        }
-        return true;
-      };
       edit = {
         copy: () => {
           if (selected.size) copySelected();
@@ -1827,39 +1412,9 @@ export function mountBoardCanvas(
         move: (parentId, index) => {
           if (selected.size) moveSelected(parentId, index);
         },
-        rename: (id, name) => {
-          const group = groups.get(id);
-          if (!group || group.name === name) return;
-          group.name = name;
-          history.commit();
-        },
-        style: (id, patch, merge) => {
-          const group = groups.get(id);
-          if (!group || !restyle(group, { ...group.style, ...patch })) return;
-          const run = `${id} ${Object.keys(patch).sort()}`;
-          if (merge && run === styleRun) {
-            if (!history.amend()) return;
-          } else if (!history.commit()) return;
-          styleRun = run;
-        },
-        textStyle: (id, patch, merge) => {
-          const text = images.find((image) => image.id === id);
-          if (!(text instanceof BoardText)) return;
-          Object.assign(text, patch);
-          // New text lines up as last picked.
-          if (patch.align || patch.verticalAlign) {
-            saveTextAlignDefaults({
-              align: text.align,
-              verticalAlign: text.verticalAlign,
-            });
-          }
-          text.fit();
-          const run = `${id} ${Object.keys(patch).sort()}`;
-          if (merge && run === styleRun) {
-            if (!history.amend()) return;
-          } else if (!history.commit()) return;
-          styleRun = run;
-        },
+        rename: style.renameGroup,
+        style: style.setGroupStyle,
+        textStyle: style.setTextStyle,
         group: () => {
           if (selected.size) groupSelected();
         },
@@ -1867,17 +1422,7 @@ export function mountBoardCanvas(
         arrange: arrangeSelected,
         matchHeight: (at) => matchHeightSelected(at ?? null),
         layout: layoutSelected,
-        reset: () => {
-          if (!selected.size) return;
-          // Before the images: `restyle` notes where the layout groups
-          // are, which would hide the images' reset from them (children
-          // scaled back alike scale the gaps with them).
-          for (const group of groupsIn(selectionIds(), groups)) {
-            restyle(group, NO_STYLE);
-          }
-          for (const image of selected) image.reset();
-          history.commit();
-        },
+        reset: style.resetSelected,
       };
       window.addEventListener(
         "keydown",
