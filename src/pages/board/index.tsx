@@ -286,13 +286,19 @@ export default function BoardPage() {
       let thumbnailTimer = 0;
       let thumbnailStale =
         !!board && board.updatedAt > (board.thumbUpdatedAt ?? 0);
+      // Only the latest render is saved: an earlier one still decoding its
+      // images may finish after it, showing items since deleted.
+      let thumbnailRun = 0;
       const updateThumbnail = () => {
         clearTimeout(thumbnailTimer);
         if (!thumbnailStale) return;
         thumbnailStale = false;
+        const run = ++thumbnailRun;
         void canvas
           .thumbnail()
-          .then((thumb) => saveThumbnail(boardId, thumb))
+          .then((thumb) => {
+            if (run === thumbnailRun) return saveThumbnail(boardId, thumb);
+          })
           .catch((error) => console.error(error));
       };
       const onUpdate = (
