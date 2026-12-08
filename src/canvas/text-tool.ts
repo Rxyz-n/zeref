@@ -18,9 +18,11 @@ import { grayscaleColor } from "./grayscale";
 import { snapBox, snapToGrid, type GridSnap } from "./grid";
 import { hitTest, SELECTION_COLOR } from "./selection";
 import {
+  BOLD_WEIGHT,
   fontsLoaded,
   LINE_HEIGHT,
   loadFonts,
+  REGULAR_WEIGHT,
   TEXT_FONT_FAMILY,
 } from "./text-layout";
 import { screenToWorld, worldToScreen, zoomOf } from "./viewport";
@@ -288,13 +290,13 @@ export function setupTextTool(
       // Never recorded: nothing to undo.
       if (isNew) text.destroy();
       else deps.commit();
-    } else if (fontsLoaded(text.fontSize, text.text)) {
+    } else if (fontsLoaded(text.fontSize, text, text.text)) {
       text.fit();
       deps.commit();
     } else {
       // Recorded once its letters measure in their fonts, so the frame
       // saved fits them. Edited again by then, that edit records it.
-      void loadFonts(text.fontSize, text.text).then(() => {
+      void loadFonts(text.fontSize, text, text.text).then(() => {
         if (editing?.text === text) return;
         text.fit();
         deps.commit();
@@ -327,6 +329,8 @@ export function setupTextTool(
       // full-width marks keep their width, as on the canvas.
       lineBreak: "strict",
       textSpacingTrim: "space-all",
+      // A solid line, as on the canvas.
+      textDecorationSkipInk: "none",
       transformOrigin: "50% 50%",
     });
     textarea.addEventListener("input", () => {
@@ -334,8 +338,8 @@ export function setupTextTool(
       text.fit();
       deps.requestRender();
       // Measured with a fallback font until new letters' fonts load.
-      if (fontsLoaded(text.fontSize, text.text)) return;
-      void loadFonts(text.fontSize, text.text).then(() => {
+      if (fontsLoaded(text.fontSize, text, text.text)) return;
+      void loadFonts(text.fontSize, text, text.text).then(() => {
         if (editing?.text !== text) return;
         text.fit();
         deps.requestRender();
@@ -401,6 +405,9 @@ export function setupTextTool(
       width: `${text.width}px`,
       height: `${block}px`,
       fontSize: `${text.fontSize}px`,
+      fontWeight: String(text.bold ? BOLD_WEIGHT : REGULAR_WEIGHT),
+      fontStyle: text.italic ? "italic" : "normal",
+      textDecoration: text.underline ? "underline" : "none",
       color,
       caretColor: color,
       textAlign: text.align,

@@ -19,6 +19,9 @@ declare module "fontkit/core" {
   }
   export interface Font {
     unitsPerEm: number;
+    // Font units, y up: the underline's center, and its thickness.
+    underlinePosition: number;
+    underlineThickness: number;
     variationAxes: Record<
       string,
       { name: string; min: number; default: number; max: number }

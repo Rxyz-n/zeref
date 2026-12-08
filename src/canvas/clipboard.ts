@@ -267,7 +267,7 @@ export function setupClipboard(
     let cut = value.slice(0, TEXT_MAX_LENGTH);
     if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
     const text = newText(cut, world);
-    await loadFonts(text.fontSize, text.text);
+    await loadFonts(text.fontSize, text, text.text);
     // Things that came on meanwhile would commit over it.
     if (!ctx.signal.aborted && !ctx.isPressed() && !keysBusy()) {
       text.fit();

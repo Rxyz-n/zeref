@@ -338,6 +338,10 @@ export function createHistory(
         fields.backgroundColor ?? fields.background ?? TEXT_BACKGROUND,
       align: fields.align,
       verticalAlign: fields.verticalAlign,
+      // Missing in boards from before them.
+      bold: fields.bold ?? false,
+      italic: fields.italic ?? false,
+      underline: fields.underline ?? false,
     });
     if (isNew) void text.init();
     return text;

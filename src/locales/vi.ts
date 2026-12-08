@@ -148,6 +148,9 @@ export const vi: typeof en = {
   },
   textStyle: {
     fontSize: "Cỡ chữ",
+    bold: "In đậm",
+    italic: "In nghiêng",
+    underline: "Gạch chân",
     color: "Màu chữ",
     background: "Nền",
     backgroundColor: "Màu nền",

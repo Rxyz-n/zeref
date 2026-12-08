@@ -252,6 +252,9 @@ export interface TextStyle {
   align: TextAlign;
   verticalAlign: TextVerticalAlign;
   resize: TextResize;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
 }
 
 // The text the text bar edits.

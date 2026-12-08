@@ -9,7 +9,14 @@ import { WOFF2Font } from "fontkit/formats/WOFF2Font";
 import { CanvasSource, GraphicsContext, Polygon, Texture } from "pixi.js";
 
 import { grayOf } from "./grayscale";
-import { linesWidth, TEXT_FONT_FAMILY, textFont } from "./text-layout";
+import {
+  BOLD_WEIGHT,
+  linesWidth,
+  REGULAR_WEIGHT,
+  TEXT_FONT_FAMILY,
+  textFont,
+  type FontStyle,
+} from "./text-layout";
 
 // Letters of text items as shapes, so they stay sharp at any zoom: read
 // from the font files the page's CSS loads, picked per character as the
@@ -20,27 +27,42 @@ import { linesWidth, TEXT_FONT_FAMILY, textFont } from "./text-layout";
 
 registerFormat(WOFF2Font);
 
-// Weight text is drawn in, as `textFont` asks for.
-const WEIGHT = 400;
+// How far upright letters lean for italic in a family without italic
+// files, as browsers slant them: x per unit of height.
+const OBLIQUE = 0.25;
 
-interface Face {
+// A font file at the weight it draws in, shared by the styles using it.
+interface FontFile {
   url: string;
-  // Code points the file covers, as first and last.
-  ranges: [number, number][];
+  weight: number;
   // Null until loaded, and when the file failed to (no glyphs then).
   font: Font | null;
   loading: Promise<void> | null;
   loaded: boolean;
+}
+const files = new Map<string, FontFile>();
+
+interface Face {
+  file: FontFile;
+  // Code points the file covers, as first and last.
+  ranges: [number, number][];
+  // Slanted by `OBLIQUE`: upright letters drawn for italic.
+  oblique: boolean;
   // Glyph shapes by id, in font units, y down; null for none (a space).
   shapes: Map<number, GraphicsContext | null>;
 }
 
-// The `@font-face` rules of the text's families in upright `WEIGHT`, in
-// the order the CSS tries them. Read once the page's CSS has some.
-let faces: Face[] | null = null;
-function allFaces() {
-  if (faces) return faces;
-  const byFamily = new Map<string, Face[]>();
+// For each style, the `@font-face` rules of the text's families in its
+// weight and slant, in the order the CSS tries them. Italic takes a
+// family's upright rules, slanted, when it has no italic ones. Read once
+// the page's CSS has some.
+const facesByStyle = new Map<string, Face[]>();
+function allFaces(fontStyle: FontStyle) {
+  const key = `${fontStyle.bold} ${fontStyle.italic}`;
+  const cached = facesByStyle.get(key);
+  if (cached) return cached;
+  const weight = fontStyle.bold ? BOLD_WEIGHT : REGULAR_WEIGHT;
+  const byFamily = new Map<string, { italic: boolean; face: Face }[]>();
   for (const sheet of document.styleSheets) {
     let rules: CSSRuleList;
     try {
@@ -62,29 +84,44 @@ function allFaces() {
       const url = /url\(["']?([^"')]+)["']?\)\s*format\(["']?woff2/.exec(
         style.getPropertyValue("src"),
       )?.[1];
+      const slant = style.getPropertyValue("font-style") || "normal";
       if (
         !url ||
-        (style.getPropertyValue("font-style") || "normal") !== "normal" ||
-        !(min <= WEIGHT && WEIGHT <= max)
+        (slant !== "normal" && slant !== "italic") ||
+        !(min <= weight && weight <= max)
       ) {
         continue;
+      }
+      const href = new URL(url, sheet.href ?? document.baseURI).href;
+      const fileKey = `${weight} ${href}`;
+      let file = files.get(fileKey);
+      if (!file) {
+        file = { url: href, weight, font: null, loading: null, loaded: false };
+        files.set(fileKey, file);
       }
       const list = byFamily.get(family) ?? [];
       byFamily.set(family, list);
       list.push({
-        url: new URL(url, sheet.href ?? document.baseURI).href,
-        ranges: parseRanges(style.getPropertyValue("unicode-range")),
-        font: null,
-        loading: null,
-        loaded: false,
-        shapes: new Map(),
+        italic: slant === "italic",
+        face: {
+          file,
+          ranges: parseRanges(style.getPropertyValue("unicode-range")),
+          oblique: false,
+          shapes: new Map(),
+        },
       });
     }
   }
-  const found = TEXT_FONT_FAMILY.flatMap(
-    (family) => byFamily.get(family) ?? [],
-  );
-  if (found.length) faces = found;
+  const found = TEXT_FONT_FAMILY.flatMap((family) => {
+    const list = byFamily.get(family) ?? [];
+    const italics = list.filter((entry) => entry.italic);
+    if (!fontStyle.italic) {
+      return list.filter((entry) => !entry.italic).map(({ face }) => face);
+    }
+    if (italics.length) return italics.map(({ face }) => face);
+    return list.map(({ face }) => ({ ...face, oblique: true }));
+  });
+  if (found.length) facesByStyle.set(key, found);
   return found;
 }
 
@@ -104,63 +141,79 @@ function parseRanges(value: string): [number, number][] {
 let faceLoads = 0;
 export const glyphEpoch = () => faceLoads;
 
-function load(face: Face) {
-  face.loading ??= fetch(face.url)
+function load(file: FontFile) {
+  file.loading ??= fetch(file.url)
     .then((response) => {
-      if (!response.ok) throw new Error(`${response.status} ${face.url}`);
+      if (!response.ok) throw new Error(`${response.status} ${file.url}`);
       return response.arrayBuffer();
     })
     .then((buffer) => {
       let font = create(new Uint8Array(buffer));
       // Variable fonts don't start at the weight the CSS asks for.
-      if (font.variationAxes.wght) font = font.getVariation({ wght: WEIGHT });
-      face.font = font;
+      if (font.variationAxes.wght) {
+        font = font.getVariation({ wght: file.weight });
+      }
+      file.font = font;
     })
     .catch(() => {
       // Drawn without it.
     })
     .finally(() => {
-      face.loaded = true;
+      file.loaded = true;
       faceLoads++;
     });
-  return face.loading;
+  return file.loading;
 }
 
-// Face that draws `codePoint`: the first covering it that has its glyph.
-// Undefined while one it may come from loads, null for none.
-function faceFor(codePoint: number): Face | null | undefined {
-  for (const face of allFaces()) {
+// Face that draws `codePoint` in `style`: the first covering it that has
+// its glyph. Undefined while one it may come from loads, null for none.
+function faceFor(codePoint: number, style: FontStyle): Face | null | undefined {
+  for (const face of allFaces(style)) {
     if (!face.ranges.some(([a, b]) => a <= codePoint && codePoint <= b)) {
       continue;
     }
-    if (!face.loaded) {
-      void load(face);
+    if (!face.file.loaded) {
+      void load(face.file);
       return undefined;
     }
-    if (face.font?.hasGlyphForCodePoint(codePoint)) return face;
+    if (face.file.font?.hasGlyphForCodePoint(codePoint)) return face;
   }
   return null;
 }
 
-// Whether the faces for `text` have loaded; starts loading those that
-// haven't.
-export function glyphsReady(text: string) {
+// Whether the faces for `text` in `style` have loaded; starts loading
+// those that haven't.
+export function glyphsReady(text: string, style: FontStyle) {
   let ready = true;
   for (const char of new Set(text)) {
-    if (faceFor(char.codePointAt(0)!) === undefined) ready = false;
+    if (faceFor(char.codePointAt(0)!, style) === undefined) ready = false;
   }
   return ready;
 }
 
-// Resolves once the faces for `text` have loaded.
-export async function loadGlyphs(text: string) {
-  while (!glyphsReady(text)) {
+// Resolves once the faces for `text` in `style` have loaded.
+export async function loadGlyphs(text: string, style: FontStyle) {
+  while (!glyphsReady(text, style)) {
     await Promise.all(
-      allFaces()
-        .filter((face) => !face.loaded && face.loading)
-        .map((face) => face.loading),
+      allFaces(style)
+        .filter((face) => !face.file.loaded && face.file.loading)
+        .map((face) => face.file.loading),
     );
   }
+}
+
+// Where an underline goes at `fontSize` in `style`, in board px: from the
+// baseline down to its top, and how thick. From the first font, as CSS
+// takes it, once loaded; usual values until then.
+export function underlineOf(fontSize: number, style: FontStyle) {
+  const font = faceFor("a".codePointAt(0)!, style)?.file.font;
+  if (!font?.underlineThickness) {
+    return { offset: fontSize * 0.1, thickness: fontSize * 0.06 };
+  }
+  const scale = fontSize / font.unitsPerEm;
+  const thickness = font.underlineThickness * scale;
+  // Fonts give the line's center, y up.
+  return { offset: -font.underlinePosition * scale - thickness / 2, thickness };
 }
 
 export type PlacedGlyph = {
@@ -182,18 +235,23 @@ const MARK = /\p{M}/u;
 const EMOJI = /\p{Emoji_Presentation}|\uFE0F|\u20E3|\p{Regional_Indicator}/u;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-// Glyphs of `line` at `fontSize`, with pictures in black and white when
-// `gray`, and its width in board px. Characters whose faces haven't loaded
+// Glyphs of `line` at `fontSize` in `style`, with pictures in black and
+// white when `gray`, and its width in board px. Characters whose faces haven't loaded
 // (see `glyphsReady`) show as pictures. Each picture glyph holds its
 // picture: release it with `releasePicture` once it is no longer drawn.
-export function shapeLine(line: string, fontSize: number, gray: boolean) {
+export function shapeLine(
+  line: string,
+  fontSize: number,
+  style: FontStyle,
+  gray: boolean,
+) {
   const glyphs: PlacedGlyph[] = [];
   let x = 0;
   let run = "";
   // Not narrowed to null: `flush` and the loop below set it.
   let runFace = null as Face | null;
   const flush = () => {
-    const font = runFace?.font;
+    const font = runFace?.file.font;
     if (run && font) {
       const scale = fontSize / font.unitsPerEm;
       const laid = font.layout(run);
@@ -219,10 +277,10 @@ export function shapeLine(line: string, fontSize: number, gray: boolean) {
     const chars = [...segment];
     if (
       EMOJI.test(segment) ||
-      chars.some((char) => !faceFor(char.codePointAt(0)!))
+      chars.some((char) => !faceFor(char.codePointAt(0)!, style))
     ) {
       flush();
-      const picture = holdPicture(segment);
+      const picture = holdPicture(segment, style);
       if (picture) {
         const scale = fontSize / picture.size;
         glyphs.push({
@@ -238,16 +296,16 @@ export function shapeLine(line: string, fontSize: number, gray: boolean) {
         });
       }
       // As the browser lays it out, so lines break as in the textarea.
-      x += linesWidth([segment], fontSize);
+      x += linesWidth([segment], fontSize, style);
       continue;
     }
     for (const char of chars) {
       const codePoint = char.codePointAt(0)!;
       // Marks stay with the letter they sit on when its face has them.
       const face: Face | null =
-        MARK.test(char) && runFace?.font?.hasGlyphForCodePoint(codePoint)
+        MARK.test(char) && runFace?.file.font?.hasGlyphForCodePoint(codePoint)
           ? runFace
-          : faceFor(codePoint)!;
+          : faceFor(codePoint, style)!;
       if (face !== runFace) {
         flush();
         runFace = face;
@@ -268,6 +326,8 @@ const EMOJI_PICTURE_SIZE = 128;
 
 export interface Picture {
   grapheme: string;
+  // Its key in `pictures`.
+  key: string;
   // Font size it is drawn at.
   size: number;
   // Px from the top left to the pen on the baseline.
@@ -283,18 +343,19 @@ export interface Picture {
   users: number;
 }
 
-// Pictures by cluster; null for one that draws nothing.
+// Pictures by style and cluster; null for one that draws nothing.
 const pictures = new Map<string, Picture | null>();
 // Pictures no glyph holds, least recently released first: kept, up to
 // `UNUSED_MAX`, so text typed again doesn't draw them again.
 const unused = new Set<Picture>();
 const UNUSED_MAX = 200;
 
-function holdPicture(grapheme: string) {
-  let picture = pictures.get(grapheme);
+function holdPicture(grapheme: string, style: FontStyle) {
+  const key = `${style.bold} ${style.italic} ${grapheme}`;
+  let picture = pictures.get(key);
   if (picture === undefined) {
-    picture = drawPicture(grapheme);
-    pictures.set(grapheme, picture);
+    picture = drawPicture(grapheme, key, style);
+    pictures.set(key, picture);
   }
   if (!picture) return null;
   picture.users++;
@@ -310,20 +371,25 @@ export function releasePicture(picture: Picture) {
   if (unused.size <= UNUSED_MAX) return;
   const [oldest] = unused;
   unused.delete(oldest);
-  pictures.delete(oldest.grapheme);
+  pictures.delete(oldest.key);
   oldest.texture.destroy(true);
   oldest.grayTexture?.destroy(true);
 }
 
-// Draws `grapheme` in white, so text without colors of its own takes the
-// text's color as a tint.
-function drawPicture(grapheme: string): Picture | null {
-  let drawn = draw(grapheme, TEXT_PICTURE_SIZE);
-  if (drawn?.colored) drawn = draw(grapheme, EMOJI_PICTURE_SIZE);
+// Draws `grapheme` in `style` in white, so text without colors of its own
+// takes the text's color as a tint.
+function drawPicture(
+  grapheme: string,
+  key: string,
+  style: FontStyle,
+): Picture | null {
+  let drawn = draw(grapheme, TEXT_PICTURE_SIZE, style);
+  if (drawn?.colored) drawn = draw(grapheme, EMOJI_PICTURE_SIZE, style);
   if (!drawn) return null;
   const { canvas, ...rest } = drawn;
   return {
     grapheme,
+    key,
     ...rest,
     texture: textureOf(canvas),
     grayTexture: null,
@@ -331,10 +397,10 @@ function drawPicture(grapheme: string): Picture | null {
   };
 }
 
-function draw(grapheme: string, size: number) {
+function draw(grapheme: string, size: number, style: FontStyle) {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
-  const font = textFont(size);
+  const font = textFont(size, style);
   context.font = font;
   const ink = context.measureText(grapheme);
   // A px of room on each side for the edges' antialiasing.
@@ -383,7 +449,11 @@ const textureOf = (canvas: HTMLCanvasElement) =>
 function shapeOf(face: Face, glyph: Glyph) {
   let shape = face.shapes.get(glyph.id);
   if (shape === undefined) {
-    shape = buildShape(glyph.path.commands, face.font!.unitsPerEm);
+    shape = buildShape(
+      glyph.path.commands,
+      face.file.font!.unitsPerEm,
+      face.oblique,
+    );
     face.shapes.set(glyph.id, shape);
   }
   return shape;
@@ -392,10 +462,22 @@ function shapeOf(face: Face, glyph: Glyph) {
 // A glyph's outline as a shape in font units, y down: its curves cut into
 // lines short enough to look round when zoomed far in, and the contours
 // turning against the outer ones (as fonts mark holes) cut out of the
-// smallest outer one around them. Null for an empty outline.
-function buildShape(commands: PathCommand[], unitsPerEm: number) {
+// smallest outer one around them. Slanted by `OBLIQUE` when `oblique`. Null
+// for an empty outline.
+function buildShape(
+  commands: PathCommand[],
+  unitsPerEm: number,
+  oblique: boolean,
+) {
   const contours = flatten(commands, unitsPerEm / 128);
   if (!contours.length) return null;
+  if (oblique) {
+    for (const points of contours) {
+      for (let i = 0; i < points.length; i += 2) {
+        points[i] -= points[i + 1] * OBLIQUE;
+      }
+    }
+  }
   const areas = contours.map(signedArea);
   const largest = areas.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
   const outers: { points: number[]; area: number; holes: number[][] }[] = [];

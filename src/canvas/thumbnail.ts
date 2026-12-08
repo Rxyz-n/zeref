@@ -14,6 +14,7 @@ import {
   type Groups,
 } from "./groups";
 import { VARIANT_SIDE } from "./image-asset";
+import { underlineOf } from "./text-glyphs";
 import { LINE_HEIGHT, textFont } from "./text-layout";
 
 // Long side of a board's thumbnail, in px.
@@ -72,6 +73,8 @@ export async function renderThumbnail(images: BoardItem[], groups: Groups) {
         lines: image.lines(),
         top: image.blockTop(),
         fontSize: image.fontSize,
+        style: { bold: image.bold, italic: image.italic },
+        underline: image.underline,
         align: image.align,
         opacity: image.opacity * groupOpacity(image.parentId, groups),
       };
@@ -185,7 +188,7 @@ export async function renderThumbnail(images: BoardItem[], groups: Groups) {
       }
       // Baselines where CSS puts them: the font's ascent and descent
       // centered in each line.
-      context.font = textFont(note.fontSize);
+      context.font = textFont(note.fontSize, note.style);
       context.fillStyle = note.color;
       context.textAlign = note.align;
       const metrics = context.measureText("Hg");
@@ -194,9 +197,20 @@ export async function renderThumbnail(images: BoardItem[], groups: Groups) {
         line / 2 +
         (metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2;
       const x = { left: -0.5, center: 0, right: 0.5 }[note.align] * note.width;
-      note.lines.forEach((text, i) =>
-        context.fillText(text, x, note.top + i * line + baseline),
-      );
+      const underline = underlineOf(note.fontSize, note.style);
+      note.lines.forEach((text, i) => {
+        const y = note.top + i * line + baseline;
+        context.fillText(text, x, y);
+        if (!note.underline) return;
+        const width = context.measureText(text).width;
+        const left = x - { left: 0, center: 0.5, right: 1 }[note.align] * width;
+        context.fillRect(
+          left,
+          y + underline.offset,
+          width,
+          underline.thickness,
+        );
+      });
       context.restore();
       continue;
     }

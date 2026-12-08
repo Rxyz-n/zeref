@@ -150,6 +150,9 @@ export const ru: typeof en = {
   },
   textStyle: {
     fontSize: "Размер шрифта",
+    bold: "Полужирный",
+    italic: "Курсив",
+    underline: "Подчеркнутый",
     color: "Цвет текста",
     background: "Фон",
     backgroundColor: "Цвет фона",

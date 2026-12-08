@@ -146,6 +146,9 @@ export const en = {
   },
   textStyle: {
     fontSize: "Font Size",
+    bold: "Bold",
+    italic: "Italic",
+    underline: "Underline",
     color: "Text Color",
     background: "Background",
     backgroundColor: "Background Color",

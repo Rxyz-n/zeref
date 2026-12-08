@@ -10,6 +10,7 @@ import {
   type Group,
   type GroupStyle,
 } from "./groups";
+import { fontsLoaded, loadFonts } from "./text-layout";
 import { saveTextAlignDefaults, saveTextFontSize } from "./text-tool";
 import type { TextStyle } from "./types";
 
@@ -127,6 +128,17 @@ export function setupStyleCommands(ctx: BoardContext) {
     // New text takes the size last picked.
     if (patch.fontSize) saveTextFontSize(text.fontSize);
     text.fit();
+    // Bold or italic may need font files: fitted again once its letters
+    // measure in them, and recorded then, so the frame saved fits them.
+    if (!fontsLoaded(text.fontSize, text, text.text)) {
+      void loadFonts(text.fontSize, text, text.text).then(() => {
+        if (!images.includes(text)) return;
+        text.fit();
+        ctx.requestRender();
+        if (!text.editing) history.commit();
+      });
+      return;
+    }
     // Text being edited records it with its letters once editing ends.
     if (text.editing) return;
     const run = `${id} ${Object.keys(patch).sort()}`;

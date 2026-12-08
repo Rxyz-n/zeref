@@ -176,6 +176,9 @@ export function setupBars(
       align: text.align,
       verticalAlign: text.verticalAlign,
       resize: text.resize,
+      bold: text.bold,
+      italic: text.italic,
+      underline: text.underline,
     };
     if (
       text?.id !== reportedText?.id ||

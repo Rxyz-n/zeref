@@ -52,6 +52,9 @@ export interface TextEdits extends BaseEdits {
   backgroundColor: string;
   align: TextAlign;
   verticalAlign: TextVerticalAlign;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
 }
 
 export type EditState = ImageEdits | TextEdits;
@@ -144,6 +147,9 @@ export const TEXT_KEYS = [
   "backgroundColor",
   "align",
   "verticalAlign",
+  "bold",
+  "italic",
+  "underline",
 ] as const;
 
 // Keys of `edits` that undo restores, as a record to read them by.
@@ -193,6 +199,9 @@ export const editsOf = (item: BoardItem): EditState => {
     backgroundColor: item.backgroundColor,
     align: item.align,
     verticalAlign: item.verticalAlign,
+    bold: item.bold,
+    italic: item.italic,
+    underline: item.underline,
   };
 };
 

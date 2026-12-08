@@ -150,6 +150,9 @@ export const ja: typeof en = {
   },
   textStyle: {
     fontSize: "フォントサイズ",
+    bold: "太字",
+    italic: "斜体",
+    underline: "下線",
     color: "テキストの色",
     background: "背景",
     backgroundColor: "背景色",

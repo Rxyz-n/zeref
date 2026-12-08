@@ -9,6 +9,7 @@ import {
   loadGlyphs,
   releasePicture,
   shapeLine,
+  underlineOf,
   type Picture,
 } from "./text-glyphs";
 import {
@@ -58,6 +59,9 @@ export class BoardText extends BoardItem {
   backgroundColor = TEXT_BACKGROUND;
   align: TextAlign = "left";
   verticalAlign: TextVerticalAlign = "top";
+  bold = false;
+  italic = false;
+  underline = false;
   // Hides the letters while a textarea edits them.
   editing = false;
 
@@ -104,6 +108,9 @@ export class BoardText extends BoardItem {
     copy.backgroundColor = this.backgroundColor;
     copy.align = this.align;
     copy.verticalAlign = this.verticalAlign;
+    copy.bold = this.bold;
+    copy.italic = this.italic;
+    copy.underline = this.underline;
     return copy;
   }
 
@@ -121,11 +128,14 @@ export class BoardText extends BoardItem {
   // Waits for the fonts of the text, which draws once they are in.
   async init() {
     try {
-      await document.fonts.load(textFont(this.fontSize), this.text || " ");
+      await document.fonts.load(
+        textFont(this.fontSize, this),
+        this.text || " ",
+      );
     } catch {
       // Laid out with the fallback font.
     }
-    await loadGlyphs(this.text);
+    await loadGlyphs(this.text, this);
     if (this.destroyed) return;
     this.fontsReady = true;
     this.drawn = "";
@@ -138,11 +148,18 @@ export class BoardText extends BoardItem {
   // Lines as drawn: wrapped at the frame's width but in auto-width.
   lines() {
     const maxWidth = this.resize === "auto-width" ? null : this.width;
-    const key = [this.text, this.fontSize, maxWidth, fontEpoch()].join();
+    const key = [
+      this.text,
+      this.fontSize,
+      this.bold,
+      this.italic,
+      maxWidth,
+      fontEpoch(),
+    ].join();
     if (key !== this.wrapped.key) {
       this.wrapped = {
         key,
-        lines: wrapText(this.text, this.fontSize, maxWidth),
+        lines: wrapText(this.text, this.fontSize, this, maxWidth),
       };
     }
     return this.wrapped.lines;
@@ -155,7 +172,7 @@ export class BoardText extends BoardItem {
     if (this.resize === "fixed") return;
     const auto = this.resize === "auto-width";
     const width = auto
-      ? Math.max(1, Math.ceil(linesWidth(this.lines(), this.fontSize)))
+      ? Math.max(1, Math.ceil(linesWidth(this.lines(), this.fontSize, this)))
       : this.width;
     const height = this.blockHeight();
     const dx = auto
@@ -254,19 +271,22 @@ export class BoardText extends BoardItem {
     const drawn = [
       lines.join("\n"),
       this.fontSize,
+      this.bold,
+      this.italic,
+      this.underline,
       color,
       this.grayscale,
       fontEpoch(),
       glyphEpoch(),
     ].join();
     if (drawn !== this.drawn) {
-      this.glyphsPending = !glyphsReady(this.text);
+      this.glyphsPending = !glyphsReady(this.text, this);
       if (!this.glyphsPending) {
         this.drawn = drawn;
         this.drawLetters(lines, color);
       }
     }
-    const top = this.blockTop() + baseline(this.fontSize);
+    const top = this.blockTop() + baseline(this.fontSize, this);
     const lineHeight = this.fontSize * LINE_HEIGHT;
     this.letters.children.forEach((line, i) => {
       const lineWidth = this.lineWidths[i];
@@ -288,7 +308,7 @@ export class BoardText extends BoardItem {
   }
 
   // Lays `lines` out in `color`: one container of glyphs for each, starting
-  // on its baseline.
+  // on its baseline, underlined across its width if asked.
   private drawLetters(lines: string[], color: string) {
     for (const line of this.letters.removeChildren()) {
       line.destroy({ children: true });
@@ -297,9 +317,22 @@ export class BoardText extends BoardItem {
     // aren't freed in between.
     const released = this.pictures;
     this.pictures = [];
+    const underline = this.underline && underlineOf(this.fontSize, this);
     this.lineWidths = lines.map((text) => {
-      const { glyphs, width } = shapeLine(text, this.fontSize, this.grayscale);
+      const { glyphs, width } = shapeLine(
+        text,
+        this.fontSize,
+        this,
+        this.grayscale,
+      );
       const line = new Container();
+      if (underline && width > 0) {
+        const bar = new Graphics()
+          .rect(0, underline.offset, width, underline.thickness)
+          .fill(0xffffff);
+        bar.tint = color;
+        line.addChild(bar);
+      }
       for (const glyph of glyphs) {
         const letter =
           glyph.kind === "shape"

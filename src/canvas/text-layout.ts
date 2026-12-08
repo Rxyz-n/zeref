@@ -13,39 +13,49 @@ export const TEXT_FONT_FAMILY: readonly string[] = [
 ];
 // Line height, by font size. Roomy: Vietnamese stacks diacritics.
 export const LINE_HEIGHT = 1.4;
+// Weights of regular and bold text.
+export const REGULAR_WEIGHT = 400;
+export const BOLD_WEIGHT = 700;
 
-// CSS font of the text at `fontSize` px.
-export function textFont(fontSize: number) {
+// What of a text's style changes its letters' shapes and widths.
+export interface FontStyle {
+  bold: boolean;
+  italic: boolean;
+}
+export const REGULAR: FontStyle = { bold: false, italic: false };
+
+// CSS font of the text at `fontSize` px in `style`.
+export function textFont(fontSize: number, style: FontStyle = REGULAR) {
   const families = TEXT_FONT_FAMILY.map((family) =>
     family === "sans-serif" ? family : `"${family}"`,
   );
-  return `${fontSize}px ${families.join(", ")}`;
+  const weight = style.bold ? BOLD_WEIGHT : REGULAR_WEIGHT;
+  return `${style.italic ? "italic " : ""}${weight} ${fontSize}px ${families.join(", ")}`;
 }
 
 // Measures text; made again once fonts load (see below).
 let context: OffscreenCanvasRenderingContext2D | null = null;
 const newContext = () => new OffscreenCanvas(1, 1).getContext("2d")!;
-// Width of `text` in board px at `fontSize`.
-function measure(text: string, fontSize: number) {
+// Width of `text` in board px in `font` (see textFont).
+function measure(text: string, font: string) {
   context ??= newContext();
-  const font = textFont(fontSize);
   if (context.font !== font) context.font = font;
   return context.measureText(text).width;
 }
 
-// Widths of short pieces of text, by font size: lines are made of the same
+// Widths of short pieces of text, by font: lines are made of the same
 // words and characters again and again.
-const pieceWidths = new Map<number, Map<string, number>>();
+const pieceWidths = new Map<string, Map<string, number>>();
 // Longer pieces are measured each time, not kept.
 const PIECE_MAX_LENGTH = 32;
-function pieceWidth(piece: string, fontSize: number) {
-  if (piece.length > PIECE_MAX_LENGTH) return measure(piece, fontSize);
-  let widths = pieceWidths.get(fontSize);
-  if (!widths) pieceWidths.set(fontSize, (widths = new Map()));
+function pieceWidth(piece: string, font: string) {
+  if (piece.length > PIECE_MAX_LENGTH) return measure(piece, font);
+  let widths = pieceWidths.get(font);
+  if (!widths) pieceWidths.set(font, (widths = new Map()));
   let width = widths.get(piece);
   if (width === undefined) {
     if (widths.size >= 10_000) widths.clear();
-    width = measure(piece, fontSize);
+    width = measure(piece, font);
     widths.set(piece, width);
   }
   return width;
@@ -107,17 +117,19 @@ function breakUnits(paragraph: string) {
   return units;
 }
 
-// Lines of `text` at `fontSize`, broken at its newlines and, with
+// Lines of `text` at `fontSize` in `style`, broken at its newlines and, with
 // `maxWidth`, where a line would grow wider than it: as CSS
 // `white-space: pre-wrap` with `overflow-wrap: anywhere`, spaces at the end
 // of a wrapped line hang and a word too long for a line breaks inside.
 export function wrapText(
   text: string,
   fontSize: number,
+  style: FontStyle,
   maxWidth: number | null,
 ) {
   const paragraphs = text.split("\n");
   if (maxWidth === null) return paragraphs;
+  const font = textFont(fontSize, style);
   const lines: string[] = [];
   // A line is narrower than the sum of its pieces' widths by its kerning
   // across them, often by most of a letter when a long word breaks between
@@ -130,13 +142,13 @@ export function wrapText(
     // Whether `piece` fits after the line, spaces at its end hanging. Told
     // by the sum of widths well inside the edge, measured otherwise.
     const fits = (piece: string) => {
-      const sum = width + pieceWidth(piece.trimEnd(), fontSize);
+      const sum = width + pieceWidth(piece.trimEnd(), font);
       if (sum < maxWidth - slack) return true;
-      return within(measure((line + piece).trimEnd(), fontSize), maxWidth);
+      return within(measure((line + piece).trimEnd(), font), maxWidth);
     };
     const add = (piece: string) => {
       line += piece;
-      width += pieceWidth(piece, fontSize);
+      width += pieceWidth(piece, font);
     };
     const breakLine = () => {
       lines.push(line.trimEnd());
@@ -164,26 +176,33 @@ export function wrapText(
   return lines;
 }
 
-// Width of the widest of `lines` at `fontSize`, in board px.
-export function linesWidth(lines: string[], fontSize: number) {
-  return Math.max(0, ...lines.map((line) => measure(line, fontSize)));
+// Width of the widest of `lines` at `fontSize` in `style`, in board px.
+export function linesWidth(
+  lines: string[],
+  fontSize: number,
+  style: FontStyle,
+) {
+  const font = textFont(fontSize, style);
+  return Math.max(0, ...lines.map((line) => measure(line, font)));
 }
 
-// Distance from a line's top to its baseline, in board px at `fontSize`,
-// where CSS puts it: the font's ascent and descent centered in the line.
-const baselines = new Map<number, number>();
-export function baseline(fontSize: number) {
-  let offset = baselines.get(fontSize);
+// Distance from a line's top to its baseline, in board px at `fontSize` in
+// `style`, where CSS puts it: the font's ascent and descent centered in the
+// line.
+const baselines = new Map<string, number>();
+export function baseline(fontSize: number, style: FontStyle) {
+  const font = textFont(fontSize, style);
+  let offset = baselines.get(font);
   if (offset === undefined) {
     context ??= newContext();
-    context.font = textFont(fontSize);
-    const font = context.measureText("Hg");
+    context.font = font;
+    const metrics = context.measureText("Hg");
     offset =
       (fontSize * LINE_HEIGHT +
-        font.fontBoundingBoxAscent -
-        font.fontBoundingBoxDescent) /
+        metrics.fontBoundingBoxAscent -
+        metrics.fontBoundingBoxDescent) /
       2;
-    baselines.set(fontSize, offset);
+    baselines.set(font, offset);
   }
   return offset;
 }
@@ -202,17 +221,22 @@ function fontsChanged() {
 }
 document.fonts.addEventListener("loadingdone", fontsChanged);
 
-// Whether the font files `text` needs have loaded: the browser loads each
-// part of a font (Vietnamese, Cyrillic, Japanese…) once a page uses it, and
-// measures with a fallback font until then.
-export const fontsLoaded = (fontSize: number, text: string) =>
-  document.fonts.check(textFont(fontSize), text);
+// Whether the font files `text` needs in `style` have loaded: the browser
+// loads each part of a font (Vietnamese, Cyrillic, Japanese…) once a page
+// uses it, and measures with a fallback font until then.
+export const fontsLoaded = (fontSize: number, style: FontStyle, text: string) =>
+  document.fonts.check(textFont(fontSize, style), text);
 
-// Loads the font files `text` needs; resolves once it measures with them.
-export async function loadFonts(fontSize: number, text: string) {
-  if (fontsLoaded(fontSize, text)) return;
+// Loads the font files `text` needs in `style`; resolves once it measures
+// with them.
+export async function loadFonts(
+  fontSize: number,
+  style: FontStyle,
+  text: string,
+) {
+  if (fontsLoaded(fontSize, style, text)) return;
   try {
-    await document.fonts.load(textFont(fontSize), text);
+    await document.fonts.load(textFont(fontSize, style), text);
   } catch {
     // Measured with the fallback font.
     return;
