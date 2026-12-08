@@ -21,7 +21,7 @@ import {
   wrapText,
 } from "./text-layout";
 
-// How the frame sizes, as in Figma (see docs/IN-PROGRESS.md, "Viết text"):
+// How the frame sizes, as in Figma (see docs/DONE.md, "Text"):
 // - auto-width: grows to fit the text; lines break only at newlines.
 // - auto-height: fixed width, lines wrap, grows down to fit.
 // - fixed: fixed width and height; text taller than the frame overflows.
