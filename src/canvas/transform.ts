@@ -4,9 +4,18 @@ import i18n from "@/lib/i18n";
 
 import type { AutoPan } from "./auto-pan";
 import type { BoardItem, Radii } from "./board-item";
-import { BoardText, type TextResize } from "./board-text";
+import { BoardText } from "./board-text";
 import { claim, isClaimed } from "./claim";
-import { boundsOf, rectCorners, type Point, type Rect } from "./geometry";
+import { resizeCursor, rotateCursor } from "./cursors";
+import {
+  boundsOf,
+  distanceToSegment,
+  midpoint,
+  rectCorners,
+  rotate,
+  type Point,
+  type Rect,
+} from "./geometry";
 import { snapToGrid, type GridSnap } from "./grid";
 import type { Groups } from "./groups";
 import { SELECTION_COLOR } from "./selection";
@@ -19,6 +28,14 @@ import {
   type Axis,
   type Guide,
 } from "./snap";
+import {
+  atLeast,
+  insetOf,
+  scaleImage,
+  sideDirections,
+  snapScale,
+  type Origin,
+} from "./transform-math";
 import { zoomOf } from "./viewport";
 
 // Corner handle square side, in screen px.
@@ -36,9 +53,6 @@ const MIN_SIDE_FOR_EDGES = 44;
 // Text alone keeps its sides down to this, in screen px: a line of text is
 // shorter than the above, and its sides are how it wraps.
 const MIN_SIDE_FOR_TEXT_EDGES = 12;
-// Smallest frame side one drag can leave, in board px. Past it the frame
-// flips instead of vanishing.
-const MIN_SIDE = 1;
 // Gap between the frame and the size label, in screen px.
 const LABEL_GAP = 8;
 // Shift + rotate snaps to this step.
@@ -60,18 +74,6 @@ interface Handle {
   // Edge only: its end, in screen coords. The whole side is grabbable.
   to?: Point;
   cursor: string;
-}
-
-interface Origin {
-  x: number;
-  y: number;
-  sx: number;
-  sy: number;
-  rotation: number;
-  // Text only: scaling changes its frame and how it sizes (see
-  // BoardText.settle), from these each time.
-  frame: { width: number; height: number };
-  resize?: TextResize;
 }
 
 // Figma-style transform frame around the selection. One image: its own
@@ -664,140 +666,6 @@ export function drawSquare(overlay: Graphics, at: Point, angle: number) {
     .stroke({ width: 1, color: SELECTION_COLOR });
 }
 
-// Scales `image` from its `origin` by (kx, ky) along the frame's axes, which
-// are turned by `rotation`, keeping the world point `anchor` fixed. Images
-// turned against the frame can't take that exactly without skewing; they
-// get the closest rotation and scale instead.
-function scaleImage(
-  image: BoardItem,
-  origin: Origin,
-  anchor: Point,
-  rotation: number,
-  kx: number,
-  ky: number,
-) {
-  const map = (v: Point) => {
-    const local = rotate(v, -rotation);
-    return rotate({ x: local.x * kx, y: local.y * ky }, rotation);
-  };
-  const center = map({ x: origin.x - anchor.x, y: origin.y - anchor.y });
-  image.x = anchor.x + center.x;
-  image.y = anchor.y + center.y;
-  // Where the image's own axes (scaled) end up.
-  const axisX = map(rotate({ x: origin.sx, y: 0 }, origin.rotation));
-  const axisY = map(rotate({ x: 0, y: origin.sy }, origin.rotation));
-  let turned = Math.atan2(axisX.y, axisX.x);
-  let sx = Math.hypot(axisX.x, axisX.y);
-  // Pointing back: keep the angle and flip the scale instead, so a flip
-  // doesn't show up as a half turn.
-  if (Math.abs(wrapAngle(turned - origin.rotation)) > Math.PI / 2) {
-    turned += Math.PI;
-    sx = -sx;
-  }
-  image.rotation = wrapAngle(turned);
-  image.sx = sx;
-  image.sy = axisY.x * -Math.sin(turned) + axisY.y * Math.cos(turned);
-}
-
-// Snap for a resize: adjusts (kx, ky) so the frame's axis-aligned box lands
-// on the lines `snap` gives (grid lines, or other images' sides and centers)
-// on the side that moves (the one farther from `anchor`). `snap` returns the
-// line a world coordinate snaps to on that axis, or null for none. `vary` is
-// what the drag changes: kx or ky alone, both freely, or both as one ratio.
-// One factor snaps the axis it moves the most, of those that snap. Falls back
-// to (kx, ky) when snapping would collapse the frame.
-function snapScale(
-  frame: Point[],
-  anchor: Point,
-  rotation: number,
-  kx: number,
-  ky: number,
-  vary: "x" | "y" | "both" | "ratio",
-  snap: (value: number, axis: Axis) => number | null,
-): [number, number] {
-  const cos = Math.cos(rotation);
-  const sin = Math.sin(rotation);
-  // Frame corners from the anchor, along the frame's axes.
-  const local = frame.map((p) =>
-    rotate({ x: p.x - anchor.x, y: p.y - anchor.y }, -rotation),
-  );
-  // Per world axis: the moving side of the box sits at anchor + a·kx + b·ky
-  // (its corner for the current factors), and `target` is that offset
-  // snapped, or null when it doesn't snap.
-  const [x, y] = (["x", "y"] as const).map((axis) => {
-    const terms = local.map((l) =>
-      axis === "x"
-        ? { a: l.x * cos, b: -l.y * sin }
-        : { a: l.x * sin, b: l.y * cos },
-    );
-    const offsets = terms.map((t) => t.a * kx + t.b * ky);
-    const max = Math.max(...offsets);
-    const min = Math.min(...offsets);
-    const offset = max >= -min ? max : min;
-    const at = anchor[axis];
-    const line = snap(at + offset, axis);
-    return {
-      ...terms[offsets.indexOf(offset)],
-      target: line === null ? null : line - at,
-    };
-  });
-  // Of the axes that snap, the one `factor` moves the most; x on a tie.
-  const pick = (factor: (s: typeof x) => number) =>
-    [x, y]
-      .filter((s) => s.target !== null && factor(s))
-      .sort((p, q) => Math.abs(factor(q)) - Math.abs(factor(p)))[0];
-
-  let nx = kx;
-  let ny = ky;
-  if (vary === "x") {
-    const s = pick((s) => s.a);
-    if (s) nx = (s.target! - s.b * ky) / s.a;
-  } else if (vary === "y") {
-    const s = pick((s) => s.b);
-    if (s) ny = (s.target! - s.a * kx) / s.b;
-  } else if (vary === "ratio") {
-    const s = pick((s) => s.a + s.b);
-    if (s) nx = ny = s.target! / (s.a + s.b);
-  } else if (x.target !== null || y.target !== null) {
-    // Both sides at once: a·kx + b·ky = target on each axis. An axis that
-    // doesn't snap keeps its side where it is.
-    const tx = x.target ?? x.a * kx + x.b * ky;
-    const ty = y.target ?? y.a * kx + y.b * ky;
-    const det = x.a * y.b - x.b * y.a;
-    if (Math.abs(det) > 1e-9) {
-      nx = (tx * y.b - x.b * ty) / det;
-      ny = (x.a * ty - tx * y.a) / det;
-    }
-  }
-  const width = Math.hypot(frame[1].x - frame[0].x, frame[1].y - frame[0].y);
-  const height = Math.hypot(frame[2].x - frame[1].x, frame[2].y - frame[1].y);
-  if (Math.abs(nx) * width < MIN_SIDE || Math.abs(ny) * height < MIN_SIDE) {
-    return [kx, ky];
-  }
-  return [nx, ny];
-}
-
-// Scale factor `k` for a frame side of `side` board px, kept off zero so
-// the side stays at least MIN_SIDE long; its sign (the flip) stays.
-export function atLeast(k: number, side: number) {
-  const min = MIN_SIDE / (Math.abs(side) || 1);
-  return Math.abs(k) >= min ? k : k < 0 ? -min : min;
-}
-
-export function rotate(p: Point, angle: number) {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  return { x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos };
-}
-
-// Radians in (-π, π].
-function wrapAngle(radians: number) {
-  const a = radians % (2 * Math.PI);
-  if (a > Math.PI) return a - 2 * Math.PI;
-  if (a <= -Math.PI) return a + 2 * Math.PI;
-  return a;
-}
-
 // Board size, with up to two decimals.
 function sizeText(width: number, height: number) {
   const round = (v: number) => Math.round(v * 100) / 100;
@@ -810,81 +678,4 @@ function toDegrees(radians: number) {
   if (degrees > 180) return degrees - 360;
   if (degrees <= -180) return degrees + 360;
   return degrees;
-}
-
-// Unit vectors from corner `index` of `corners` (clockwise) along its two
-// sides.
-function sideDirections(corners: Point[], index: number): [Point, Point] {
-  const corner = corners[index];
-  return [corners[(index + 1) % 4], corners[(index + 3) % 4]].map((p) => {
-    const length = Math.hypot(p.x - corner.x, p.y - corner.y) || 1;
-    return { x: (p.x - corner.x) / length, y: (p.y - corner.y) / length };
-  }) as [Point, Point];
-}
-
-// How far `p` is in from `corner`, averaged over the two sides' directions
-// `along`.
-function insetOf(p: Point, corner: Point, along: [Point, Point]) {
-  const dx = p.x - corner.x;
-  const dy = p.y - corner.y;
-  return (
-    (dx * along[0].x + dy * along[0].y + dx * along[1].x + dy * along[1].y) / 2
-  );
-}
-
-export function distanceToSegment(p: Point, a: Point, b: Point) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const t = Math.max(
-    0,
-    Math.min(
-      1,
-      ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1),
-    ),
-  );
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-}
-
-export function midpoint(a: Point, b: Point) {
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-}
-
-const resizeCursors = new Map<number, string>();
-
-// Straight double arrow along `degrees`, the direction of a handle, rounded
-// to 5° so few are built. Falls back to the closest built-in arrow.
-export function resizeCursor(degrees: number) {
-  const d = (((Math.round(degrees / 5) * 5) % 180) + 180) % 180;
-  let cursor = resizeCursors.get(d);
-  if (!cursor) {
-    const arrow = "M3 12l5-5v3.5h8V7l5 5-5 5v-3.5H8V17z";
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g transform="rotate(${d} 12 12)"><path d="${arrow}" fill="black" stroke="white" stroke-width="2" stroke-linejoin="round" paint-order="stroke"/></g></svg>`;
-    const fallback =
-      d < 22.5 || d >= 157.5
-        ? "ew-resize"
-        : d < 67.5
-          ? "nwse-resize"
-          : d < 112.5
-            ? "ns-resize"
-            : "nesw-resize";
-    cursor = `url('data:image/svg+xml,${encodeURIComponent(svg)}') 12 12, ${fallback}`;
-    resizeCursors.set(d, cursor);
-  }
-  return cursor;
-}
-
-const rotateCursors = new Map<number, string>();
-
-// Curved double arrow turned to `degrees`, rounded to 15° so few are built.
-export function rotateCursor(degrees: number) {
-  const d = (((Math.round(degrees / 15) * 15) % 360) + 360) % 360;
-  let cursor = rotateCursors.get(d);
-  if (!cursor) {
-    const arc = "M7 16.5A9.5 9.5 0 0 1 16.5 7";
-    const heads = "M3.5 14.5 7 19.5l3.5-5zM14.5 3.5 19.5 7l-5 3.5z";
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g transform="rotate(${d} 12 12)"><path d="${arc}" fill="none" stroke="white" stroke-width="4.5"/><path d="${heads}" fill="white" stroke="white" stroke-width="2.5" stroke-linejoin="round"/><path d="${arc}" fill="none" stroke="black" stroke-width="1.8"/><path d="${heads}" fill="black"/></g></svg>`;
-    cursor = `url('data:image/svg+xml,${encodeURIComponent(svg)}') 12 12, crosshair`;
-    rotateCursors.set(d, cursor);
-  }
-  return cursor;
 }

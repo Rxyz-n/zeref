@@ -3,8 +3,17 @@ import type { Container, Graphics } from "pixi.js";
 import { BoardImage, type Content } from "./board-image";
 import type { BoardItem } from "./board-item";
 import { claim, isClaimed } from "./claim";
+import { resizeCursor, rotateCursor } from "./cursors";
 import { dashedOutline } from "./dash";
-import { boundsOf, clipPolygon, type Point, type Rect } from "./geometry";
+import {
+  boundsOf,
+  clipPolygon,
+  distanceToSegment,
+  midpoint,
+  rotate,
+  type Point,
+  type Rect,
+} from "./geometry";
 import { snapToGrid, type GridSnap } from "./grid";
 import type { Groups } from "./groups";
 import { SELECTION_COLOR } from "./selection";
@@ -19,18 +28,13 @@ import {
   type Guide,
 } from "./snap";
 import {
-  atLeast,
-  distanceToSegment,
   drawSquare,
   EDGE_HIT,
-  midpoint,
-  resizeCursor,
-  rotate,
   ROTATE_OFFSET,
   ROTATE_RADIUS,
   ROTATE_STEP,
-  rotateCursor,
 } from "./transform";
+import { atLeast } from "./transform-math";
 import { zoomOf } from "./viewport";
 
 // Smallest crop side, in screen px.

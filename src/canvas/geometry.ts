@@ -153,3 +153,36 @@ export function clipToRect(points: Point[], rect: Rect): Point[] {
   result = clipPolygon(result, "y", rect.top, false);
   return clipPolygon(result, "y", rect.bottom, true);
 }
+
+// `p` turned by `angle` radians around the origin.
+export function rotate(p: Point, angle: number) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return { x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos };
+}
+
+// Radians in (-π, π].
+export function wrapAngle(radians: number) {
+  const a = radians % (2 * Math.PI);
+  if (a > Math.PI) return a - 2 * Math.PI;
+  if (a <= -Math.PI) return a + 2 * Math.PI;
+  return a;
+}
+
+// Distance from `p` to the segment from `a` to `b`.
+export function distanceToSegment(p: Point, a: Point, b: Point) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = Math.max(
+    0,
+    Math.min(
+      1,
+      ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1),
+    ),
+  );
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+export function midpoint(a: Point, b: Point) {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
