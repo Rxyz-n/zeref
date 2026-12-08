@@ -19,6 +19,7 @@ import { BoardImage } from "./board-image";
 import type { BoardItem, ItemType } from "./board-item";
 import {
   BoardText,
+  TEXT_MAX_LENGTH,
   type TextAlign,
   type TextResize,
   type TextVerticalAlign,
@@ -58,7 +59,8 @@ import { setupLayoutGroups } from "./layout-group";
 import { createLayouts } from "./layout-groups";
 import { setupPanZoom } from "./pan-zoom";
 import { hitTest, setupSelection } from "./selection";
-import { saveTextAlignDefaults, setupTextTool } from "./text-tool";
+import { loadFonts } from "./text-layout";
+import { newText, saveTextAlignDefaults, setupTextTool } from "./text-tool";
 import { renderThumbnail } from "./thumbnail";
 import { setupTransform } from "./transform";
 import {
@@ -115,8 +117,8 @@ export interface BoardCanvas {
   // for the hovered row in the layers panel.
   hoverItem(id: string | null): void;
   // Copy, paste, duplicate and delete, as by their keys. Each applies a crop
-  // in progress first. Paste takes only the items copied on a board: media
-  // in the system clipboard can only be read by the paste event (Ctrl/⌘ V).
+  // in progress first. Paste reads the system clipboard as Ctrl/⌘ V does,
+  // which the browser may ask to allow first.
   // It centers them on `at` (client coordinates), or as the key does when
   // omitted.
   copy(): void;
@@ -239,8 +241,6 @@ export interface BoardCanvasEvents {
   // items: images and groups (see `selectionIds`). Fires only when either
   // changes.
   onSelectionChange(ids: string[], units: string[]): void;
-  // Whether there are copied items to paste. Fires on mount and on copy.
-  onClipboardChange(hasItems: boolean): void;
   // A layout group's gap input mode: the gap and the element to render the
   // input into, or null when it closes.
   onGapInputChange(
@@ -386,6 +386,9 @@ let clipboard: BoardItem[] = [];
 // The groups copied with them, as they were then: a pasted copy of each is
 // a new group.
 let clipboardGroups: Group[] = [];
+// What the copy wrote to the system clipboard: the copied texts' letters.
+// Paste takes the items while the system clipboard still holds it.
+let clipboardText = "";
 // Paste needs their assets and still frames, so cleanup keeps them.
 holdRefs(() =>
   clipboard.flatMap((item) =>
@@ -1764,13 +1767,15 @@ export function mountBoardCanvas(
           ...group,
           layout: group.layout && { ...group.layout },
         }));
-        events.onClipboardChange(true);
-        // Clears the system clipboard, so paste takes these items instead of
-        // media copied earlier in another app, which would win over them.
-        navigator.clipboard?.writeText("").catch(() => {});
+        // The texts' letters, in z-order, for other apps; empty without
+        // text. Either way it replaces media or text copied earlier in
+        // another app, which would win over these items at paste.
+        clipboardText = clipboard
+          .filter((item) => item instanceof BoardText)
+          .map((item) => item.text)
+          .join("\n\n");
+        navigator.clipboard?.writeText(clipboardText).catch(() => {});
       };
-      // Another board may have copied items before this one mounted.
-      events.onClipboardChange(clipboard.length > 0);
       // Adds clones of `items` moved by `shift` and selects them. Each of
       // `itemGroups`, the groups the items are in that are copied with
       // them, becomes a new group. As in Figma, the clones go where
@@ -1876,12 +1881,17 @@ export function mountBoardCanvas(
       ) => {
         history.commit(placeClones(items, itemGroups, shift));
       };
-      // Adds the clipboard's items, keeping their layout, centered on `at`
-      // (client coordinates), or on the screen when omitted.
-      const paste = (at: Point | null) => {
+      // Adds clones of `items` and of `itemGroups`, the groups they are in,
+      // keeping their layout, centered on `at` (client coordinates), or on
+      // the screen when omitted.
+      const paste = (
+        items: BoardItem[],
+        itemGroups: Group[],
+        at: Point | null,
+      ) => {
         const box = boundsWithFrames(
-          clipboard,
-          new Map(clipboardGroups.map((group) => [group.id, group])),
+          items,
+          new Map(itemGroups.map((group) => [group.id, group])),
         );
         const rect = host.getBoundingClientRect();
         const screenX = at ? at.x - rect.left : app.screen.width / 2;
@@ -1927,7 +1937,7 @@ export function mountBoardCanvas(
               )
             : undefined;
         history.commit(
-          placeClones(clipboard, clipboardGroups, shift, {
+          placeClones(items, itemGroups, shift, {
             parentId,
             above: topmost ?? null,
             below,
@@ -1952,30 +1962,62 @@ export function mountBoardCanvas(
         },
         { signal: listeners.signal },
       );
-      // Paste is handled on the paste event, not keydown, since only it
-      // can read the system clipboard. Canceling the keydown would cancel it.
+      // Pastes what the system clipboard holds, `files` and `text`, at `at`:
+      // media wins, then text (URLs too) unless it is what copying items
+      // wrote, then the items copied on a board. False with nothing to
+      // paste.
+      const pasteClipboard = (
+        files: File[],
+        text: string,
+        at: Point | null,
+      ) => {
+        if (files.length) {
+          events.onPasteFiles(files, at ?? undefined);
+          return true;
+        }
+        // Line breaks as a textarea takes them.
+        text = text.replace(/\r\n?/g, "\n");
+        const isText = text.trim() !== "" && text !== clipboardText;
+        if (!isText && !clipboard.length) return false;
+        // A drag in progress would commit over it, like undo.
+        if (pressed) return true;
+        if (isText) void pasteText(text, at);
+        else paste(clipboard, clipboardGroups, at);
+        return true;
+      };
+      // Ctrl/⌘ V is handled on the paste event, not keydown, since only it
+      // reads the system clipboard without asking. Canceling the keydown
+      // would cancel it.
       window.addEventListener(
         "paste",
         (e) => {
           // Text fields keep their own clipboard.
           if (isTextField(e.target) || keysBusy()) return;
-          // Media in the system clipboard wins over items copied on the board.
           const files = [...(e.clipboardData?.files ?? [])].filter((file) =>
             isMediaType(file.type),
           );
-          if (files.length) {
-            e.preventDefault();
-            events.onPasteFiles(files, pointer ?? undefined);
-            return;
-          }
-          if (!clipboard.length) return;
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (pressed) return;
-          paste(pointer);
+          const text = e.clipboardData?.getData("text/plain") ?? "";
+          if (pasteClipboard(files, text, pointer)) e.preventDefault();
         },
         { signal: listeners.signal },
       );
+      // Adds `value` as new auto-width text, as `T` would, centered on `at`
+      // like pasted items. Cut to the length a text takes, as a textarea
+      // cuts it, never between the halves of a character. Placed once its fonts
+      // load, so its frame fits them.
+      const pasteText = async (value: string, at: Point | null) => {
+        let cut = value.slice(0, TEXT_MAX_LENGTH);
+        if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
+        const text = newText(cut, world);
+        await loadFonts(text.fontSize, text.text);
+        // Things that came on meanwhile would commit over it.
+        if (!listeners.signal.aborted && !pressed && !keysBusy()) {
+          text.fit();
+          paste([text], [], at);
+          requestRender();
+        }
+        text.destroy();
+      };
       // Adds copies of the selection down and right of the originals, so
       // they show. By one grid cell when snapping, so the copies stay on the
       // grid.
@@ -2026,8 +2068,31 @@ export function mountBoardCanvas(
         copy: () => {
           if (selected.size) copySelected();
         },
-        paste: (at) => {
-          if (clipboard.length) paste(at ?? pointer);
+        paste: async (at) => {
+          // As the paste event would get it. The browser may ask first;
+          // refused, or not supported, only the board's items paste.
+          const files: File[] = [];
+          let text = "";
+          try {
+            for (const item of await navigator.clipboard.read()) {
+              const type = item.types.find(isMediaType);
+              if (type) {
+                const blob = await item.getType(type);
+                // The name the paste event gives.
+                files.push(
+                  new File([blob], `image.${type.split("/")[1]}`, { type }),
+                );
+              } else if (item.types.includes("text/plain")) {
+                text ||= await (await item.getType("text/plain")).text();
+              }
+            }
+          } catch {
+            // Only the board's items.
+          }
+          // Things that came on meanwhile would commit over it.
+          if (listeners.signal.aborted || keysBusy()) return;
+          pasteClipboard(files, text, at ?? pointer);
+          requestRender();
         },
         duplicate: () => {
           if (selected.size) duplicateSelected();

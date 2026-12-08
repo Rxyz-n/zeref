@@ -23,13 +23,12 @@ export function BoardContextMenu({ at, onUploadFile }: BoardContextMenuProps) {
   const canArrange = useBoardStore(selectCanArrange);
   const canUndo = useBoardStore((s) => s.canUndo);
   const canRedo = useBoardStore((s) => s.canRedo);
-  const canPaste = useBoardStore((s) => s.canPaste);
   const toggleFlip = useBoardStore((s) => s.toggleFlip);
 
   return (
     <>
       {/* Pastes where the menu was opened, not where the pointer is now. */}
-      <ContextMenuItem disabled={!canPaste} onSelect={() => canvas?.paste(at)}>
+      <ContextMenuItem onSelect={() => canvas?.paste(at)}>
         {t("toolbar.pasteHere")}
         <ContextMenuShortcut>
           {formatShortcut(SHORTCUTS.paste)}

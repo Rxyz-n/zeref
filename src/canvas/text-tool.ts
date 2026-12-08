@@ -74,6 +74,17 @@ export function roundFontSize(size: number) {
   );
 }
 
+// New text in the board's style, at the font size for the zoom. Off the
+// board, with a frame not yet fit to it.
+export function newText(text: string, world: Container) {
+  const item = new BoardText(
+    text,
+    roundFontSize(NEW_FONT_SCREEN_SIZE / zoomOf(world)),
+  );
+  Object.assign(item, textAlignDefaults());
+  return item;
+}
+
 export interface TextToolDeps {
   // Selects the item alone.
   select: (item: BoardItem) => void;
@@ -155,16 +166,6 @@ export function setupTextTool(
   host.append(label);
   signal.addEventListener("abort", () => label.remove());
 
-  // New text in the board's style, at the font size for the zoom.
-  const newText = () => {
-    const text = new BoardText(
-      "",
-      roundFontSize(NEW_FONT_SCREEN_SIZE / zoomOf(world)),
-    );
-    Object.assign(text, textAlignDefaults());
-    return text;
-  };
-
   // The box drawn, in world coordinates, snapped to the grid when snapping.
   const boxOf = (a: Point, b: Point) => {
     const size = gridSnap();
@@ -224,7 +225,7 @@ export function setupTextTool(
           return;
         }
       }
-      const text = newText();
+      const text = newText("", world);
       if (moved) {
         const box = boxOf(start, at);
         text.resize = "fixed";

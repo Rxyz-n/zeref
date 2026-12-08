@@ -43,7 +43,6 @@ export function BoardMenu({ onUploadFiles }: BoardMenuProps) {
   const canRedo = useBoardStore((s) => s.canRedo);
   const selectedCount = useBoardStore((s) => s.selectedCount);
   const hasSelection = selectedCount > 0;
-  const canPaste = useBoardStore((s) => s.canPaste);
   const toggleHierarchy = useBoardStore((s) => s.toggleHierarchy);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [urlDialogOpen, setUrlDialogOpen] = useState(false);
@@ -120,10 +119,7 @@ export function BoardMenu({ onUploadFiles }: BoardMenuProps) {
                   {formatShortcut(SHORTCUTS.copy)}
                 </DropdownMenuShortcut>
               </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!canPaste}
-                onSelect={() => canvas?.paste()}
-              >
+              <DropdownMenuItem onSelect={() => canvas?.paste()}>
                 {t("toolbar.paste")}
                 <DropdownMenuShortcut>
                   {formatShortcut(SHORTCUTS.paste)}

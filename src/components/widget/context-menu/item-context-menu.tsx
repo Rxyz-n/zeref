@@ -28,7 +28,6 @@ export function ItemContextMenu({ at, onAfterClose }: ItemContextMenuProps) {
   const canArrange = useBoardStore(selectCanArrange);
   const canLayout = useBoardStore(selectCanLayout);
   const hasSelectedGroup = useBoardStore(selectHasSelectedGroup);
-  const canPaste = useBoardStore((s) => s.canPaste);
   const selectedCount = useBoardStore((s) => s.selectedCount);
   const selectedText = useBoardStore((s) => s.selectedText);
 
@@ -55,7 +54,7 @@ export function ItemContextMenu({ at, onAfterClose }: ItemContextMenuProps) {
         </ContextMenuShortcut>
       </ContextMenuItem>
       {/* Pastes where the menu was opened, not where the pointer is now. */}
-      <ContextMenuItem disabled={!canPaste} onSelect={() => canvas?.paste(at)}>
+      <ContextMenuItem onSelect={() => canvas?.paste(at)}>
         {t("toolbar.paste")}
         <ContextMenuShortcut>
           {formatShortcut(SHORTCUTS.paste)}

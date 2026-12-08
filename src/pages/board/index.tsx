@@ -241,7 +241,6 @@ export default function BoardPage() {
               selectedIds: new Set(ids),
               selectedUnits: new Set(units),
             }),
-          onClipboardChange: (canPaste) => useBoardStore.setState({ canPaste }),
           onGapInputChange: (gapInput) => useBoardStore.setState({ gapInput }),
           onPlaybackChange: (playback) => useBoardStore.setState({ playback }),
           onSelectedGroupChange: (selectedGroup) =>

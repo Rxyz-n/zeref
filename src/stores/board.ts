@@ -40,8 +40,6 @@ interface BoardState {
   // group's own id when it is selected rather than its images. Written by
   // the canvas.
   selectedUnits: ReadonlySet<string>;
-  // Whether there are copied items to paste. Written by the canvas.
-  canPaste: boolean;
   grid: GridConfig;
   // View mirrored left to right. View only: not saved with the board.
   flipped: boolean;
@@ -79,7 +77,6 @@ export const useBoardStore = create<BoardState>()((set) => ({
   selectedCount: 0,
   selectedIds: new Set(),
   selectedUnits: new Set(),
-  canPaste: false,
   grid: DEFAULT_GRID,
   flipped: false,
   hierarchyOpen: false,
