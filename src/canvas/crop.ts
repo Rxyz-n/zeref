@@ -3,6 +3,7 @@ import type { Container, Graphics } from "pixi.js";
 import { BoardImage, type Content } from "./board-image";
 import type { BoardItem } from "./board-item";
 import { claim, isClaimed } from "./claim";
+import { dashedOutline } from "./dash";
 import { boundsOf, clipPolygon, type Point, type Rect } from "./geometry";
 import { snapToGrid, type GridSnap } from "./grid";
 import type { Groups } from "./groups";
@@ -38,9 +39,6 @@ const MIN_CROP_SIDE = 8;
 // unlike the transform frame's dots, so crop mode is easy to tell apart.
 const HANDLE_LENGTH = 10;
 const HANDLE_WIDTH = 4;
-// Dashed frame border, in screen px.
-const DASH = 4;
-const DASH_GAP = 3;
 // Crop sides and image sides snap together within this distance, in
 // screen px.
 const SNAP_DISTANCE = 6;
@@ -585,17 +583,8 @@ export function setupCrop(
     overlay
       .poly(outer)
       .stroke({ width: 1, color: SELECTION_COLOR, alpha: 0.5 });
-    // Dashed frame: dashes restart at each corner.
-    for (let i = 0; i < 4; i++) {
-      const from = inner[i];
-      const to = inner[(i + 1) % 4];
-      const length = Math.hypot(to.x - from.x, to.y - from.y);
-      for (let t = 0; t < length; t += DASH + DASH_GAP) {
-        const a = along(from, to, t);
-        const b = along(from, to, Math.min(t + DASH, length));
-        overlay.moveTo(a.x, a.y).lineTo(b.x, b.y);
-      }
-    }
+    // Dashed frame.
+    dashedOutline(overlay, inner);
     overlay.stroke({ width: 1, color: SELECTION_COLOR });
     if (drag?.type === "resize") drawGuides(overlay, drag.guides, world);
     // While dragging: image lines lined up with the frame's, each spanning
