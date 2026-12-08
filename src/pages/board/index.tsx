@@ -20,6 +20,7 @@ import {
 import { CanvasContextMenu } from "@/components/widget/context-menu/canvas-context-menu";
 import { GapInput } from "@/components/widget/gap-input";
 import { GroupStyleBar } from "@/components/widget/group-style-bar";
+import { MiniMode } from "@/components/widget/mini-mode";
 import { GifPlaybackBar } from "@/components/widget/playback/gif-playback-bar";
 import { VideoPlaybackBar } from "@/components/widget/playback/video-playback-bar";
 import { TextStyleBar } from "@/components/widget/text-style-bar";
@@ -426,6 +427,7 @@ export default function BoardPage() {
       <VideoPlaybackBar />
       <GroupStyleBar />
       <TextStyleBar />
+      <MiniMode />
       {dragging && (
         <div className="pointer-events-none fixed inset-3 z-50 grid place-items-center rounded-xl border-2 border-dashed border-iris-400 bg-iris-500/10 text-[1.0625rem] font-medium text-zinc-100">
           {t("board.dropToAdd")}

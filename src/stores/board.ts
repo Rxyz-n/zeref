@@ -8,7 +8,11 @@ import type {
   SelectedText,
 } from "@/canvas";
 import { DEFAULT_GRID, type GridConfig } from "@/lib/grid";
+import { isMiniSupported, openMiniWindow } from "@/lib/mini-window";
 import { DEFAULT_BOARD_NAME } from "@/storage/board-doc";
+
+// Whether the Mini window is opening: a second request would replace it.
+let miniOpening = false;
 
 // State of the open board. The store outlives the board page, so the page
 // resets it on unmount. The page loads the name and grid from storage and
@@ -58,13 +62,18 @@ interface BoardState {
   selectedText: SelectedText | null;
   // Whether the text tool is on. Written by the canvas.
   textTool: boolean;
+  // The Mini window while the board shows in it; null otherwise. The
+  // board page moves the view in and out.
+  miniWindow: Window | null;
   rename: (name: string) => void;
   updateGrid: (patch: Partial<GridConfig>) => void;
   toggleFlip: () => void;
   toggleHierarchy: () => void;
+  // Opens the Mini window, or closes it. Needs a user gesture.
+  toggleMini: () => void;
 }
 
-export const useBoardStore = create<BoardState>()((set) => ({
+export const useBoardStore = create<BoardState>()((set, get) => ({
   boardId: null,
   canvas: null,
   name: DEFAULT_BOARD_NAME,
@@ -85,10 +94,27 @@ export const useBoardStore = create<BoardState>()((set) => ({
   selectedGroup: null,
   selectedText: null,
   textTool: false,
+  miniWindow: null,
   rename: (name) => set({ name }),
   updateGrid: (patch) => set((s) => ({ grid: { ...s.grid, ...patch } })),
   toggleFlip: () => set((s) => ({ flipped: !s.flipped })),
   toggleHierarchy: () => set((s) => ({ hierarchyOpen: !s.hierarchyOpen })),
+  toggleMini: () => {
+    const { canvas, miniWindow } = get();
+    if (miniWindow) return miniWindow.close();
+    if (!canvas || !isMiniSupported || miniOpening) return;
+    miniOpening = true;
+    openMiniWindow()
+      .then(
+        (win) => {
+          // Left the board while it opened.
+          if (get().canvas !== canvas) win.close();
+          else set({ miniWindow: win });
+        },
+        (error) => console.error(error),
+      )
+      .finally(() => (miniOpening = false));
+  },
 }));
 
 // Whether arrange (tidy up) has something to pack: 2 or more selected, or

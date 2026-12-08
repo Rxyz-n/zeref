@@ -134,6 +134,10 @@ export interface BoardCanvas {
   // Mirrors the view left to right around the center of the screen. Only
   // the view changes; items keep their data.
   setFlipped(flipped: boolean): void;
+  // Moves the view into `target`, such as the body of the Mini window, where
+  // the board can only be viewed (a drag pans, the wheel zooms), or back with
+  // null. What was on screen stays on screen.
+  showIn(target: HTMLElement | null): void;
   // Playback of the selected GIFs and videos: play or pause, pause on frame
   // `index` (from 0, GIFs only), go to `seconds` (videos only, playing or
   // not), step `delta` frames on (GIFs) or `delta` × 5 seconds (videos),

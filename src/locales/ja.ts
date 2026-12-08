@@ -37,6 +37,8 @@ export const ja: typeof en = {
     layoutGapX: "水平方向の間隔",
     layoutGapY: "垂直方向の間隔",
     hierarchy: "ヒエラルキー",
+    miniOpen: "このボードはミニウィンドウで開いています",
+    closeMini: "ミニウィンドウを閉じる",
     playback: {
       play: "再生",
       pause: "一時停止",
@@ -87,6 +89,7 @@ export const ja: typeof en = {
     zoomOut: "ズームアウト",
     zoomLevel: "ズーム倍率",
     flipCanvas: "キャンバスを左右反転",
+    miniMode: "ミニモード",
     grayscale: "モノクロ",
     textTool: "テキスト",
     editText: "テキストを編集",

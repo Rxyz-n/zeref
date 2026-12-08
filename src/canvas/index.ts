@@ -41,6 +41,7 @@ import { createItemTween, type ItemPose } from "./item-tween";
 import { setupKeys } from "./keys";
 import { setupLayoutGroups } from "./layout-group";
 import { createLayouts } from "./layout-groups";
+import { setupMini } from "./mini";
 import { setupPanZoom } from "./pan-zoom";
 import { createPlayback } from "./playback";
 import { hitTest, setupSelection } from "./selection";
@@ -331,6 +332,8 @@ export function mountBoardCanvas(
   };
   // Selects as a right-click does; set once Pixi is ready.
   let selectAt = (_at: Point) => false;
+  // Shows the board in another element; set once Pixi is ready.
+  let showIn = (_target: HTMLElement | null) => {};
   // The text tool; set once Pixi is ready.
   let textTool: ReturnType<typeof setupTextTool> | null = null;
   // Undo and redo wait while a pointer is pressed: the drag in progress
@@ -394,9 +397,12 @@ export function mountBoardCanvas(
   // needs to recover, and drags trail the pointer by a frame.
   let renderFrame: (() => void) | null = null;
   let frameId = 0;
+  // Window whose animation frames render: the Mini window's while the board
+  // shows there.
+  let frameWindow: Window = window;
   const requestRender = () => {
     if (!renderFrame || frameId) return;
-    frameId = requestAnimationFrame(() => {
+    frameId = frameWindow.requestAnimationFrame(() => {
       frameId = 0;
       renderFrame?.();
     });
@@ -991,6 +997,11 @@ export function mountBoardCanvas(
           signal: listeners.signal,
         });
       }
+      showIn = setupMini(ctx, overlay, cameraTween.stop, (win) => {
+        frameWindow.cancelAnimationFrame(frameId);
+        frameId = 0;
+        frameWindow = win;
+      });
       // Draws the board as loaded; renders on until its textures are in.
       requestRender();
     });
@@ -1142,6 +1153,7 @@ export function mountBoardCanvas(
       textTool?.cancel();
     },
     selectAt: (at) => selectAt(at),
+    showIn: (target) => showIn(target),
     setGrid: (config) => {
       grid = config;
       requestRender();
@@ -1184,7 +1196,7 @@ export function mountBoardCanvas(
     destroy: () => {
       disposed = true;
       listeners.abort();
-      cancelAnimationFrame(frameId);
+      frameWindow.cancelAnimationFrame(frameId);
       history.destroy();
       releaseRefs();
       releasePendingRefs();

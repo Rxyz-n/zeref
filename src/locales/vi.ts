@@ -35,6 +35,8 @@ export const vi: typeof en = {
     layoutGapX: "Khoảng cách ngang",
     layoutGapY: "Khoảng cách dọc",
     hierarchy: "Phân cấp",
+    miniOpen: "Board đang mở trong cửa sổ Mini",
+    closeMini: "Đóng cửa sổ Mini",
     playback: {
       play: "Phát",
       pause: "Tạm dừng",
@@ -85,6 +87,7 @@ export const vi: typeof en = {
     zoomOut: "Thu nhỏ",
     zoomLevel: "Mức thu phóng",
     flipCanvas: "Lật canvas",
+    miniMode: "Chế độ Mini",
     grayscale: "Đen trắng",
     textTool: "Text",
     editText: "Sửa text",

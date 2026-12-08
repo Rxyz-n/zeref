@@ -44,6 +44,8 @@ export const SHORTCUTS = {
   flipCanvas: { keys: ["KeyF"], text: "F" },
   grayscale: { keys: ["KeyG"], text: "G" },
   toggleHierarchy: { keys: ["KeyJ"], mod: true, text: "J" },
+  // M alone turns a video's sound off or on.
+  miniMode: { keys: ["KeyM"], shift: true, text: "M" },
   flipSelection: { keys: ["KeyH"], shift: true, text: "H" },
   flipSelectionVertical: { keys: ["KeyV"], shift: true, text: "V" },
   // As in Figma.

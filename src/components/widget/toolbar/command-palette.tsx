@@ -18,6 +18,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/cn";
 import { isTextField } from "@/lib/dom";
+import { isMiniSupported } from "@/lib/mini-window";
 import {
   formatShortcut,
   matchesShortcut,
@@ -83,6 +84,7 @@ export function CommandPalette({
   const updateGrid = useBoardStore((s) => s.updateGrid);
   const toggleFlip = useBoardStore((s) => s.toggleFlip);
   const toggleHierarchy = useBoardStore((s) => s.toggleHierarchy);
+  const toggleMini = useBoardStore((s) => s.toggleMini);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   // Label of the highlighted command; the first one that can run when null
@@ -325,6 +327,15 @@ export function CommandPalette({
       shortcut: SHORTCUTS.toggleHierarchy,
       run: toggleHierarchy,
     },
+    ...(isMiniSupported
+      ? [
+          {
+            label: "toolbar.miniMode",
+            shortcut: SHORTCUTS.miniMode,
+            run: toggleMini,
+          } satisfies Command,
+        ]
+      : []),
   ];
 
   // Every typed word must start a word of the label in the app's language,

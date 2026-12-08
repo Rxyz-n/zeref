@@ -36,6 +36,8 @@ export const ru: typeof en = {
     layoutGapX: "Отступ по горизонтали",
     layoutGapY: "Отступ по вертикали",
     hierarchy: "Иерархия",
+    miniOpen: "Доска открыта в мини-окне",
+    closeMini: "Закрыть мини-окно",
     playback: {
       play: "Воспроизвести",
       pause: "Пауза",
@@ -86,6 +88,7 @@ export const ru: typeof en = {
     zoomOut: "Уменьшить",
     zoomLevel: "Масштаб",
     flipCanvas: "Отразить холст",
+    miniMode: "Мини-режим",
     grayscale: "Чёрно-белый",
     textTool: "Текст",
     editText: "Изменить текст",

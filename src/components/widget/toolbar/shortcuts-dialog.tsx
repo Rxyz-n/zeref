@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { isTextField } from "@/lib/dom";
+import { isMiniSupported } from "@/lib/mini-window";
 import {
   formatShortcut,
   matchesShortcut,
@@ -148,6 +149,14 @@ export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
         [t("grid.show"), SHORTCUTS.toggleGrid],
         [t("grid.snap"), SHORTCUTS.toggleSnap],
         [t("board.hierarchy"), SHORTCUTS.toggleHierarchy],
+        ...(isMiniSupported
+          ? [
+              [t("toolbar.miniMode"), SHORTCUTS.miniMode] satisfies [
+                string,
+                Shortcut,
+              ],
+            ]
+          : []),
       ],
     ],
     text: [

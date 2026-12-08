@@ -7,11 +7,15 @@ import { ZOOM_STEP, zoomAt } from "./viewport";
 
 // Wheel zooms around the pointer; Space + drag pans; Ctrl/Cmd + Space + drag
 // zooms around the drag start (right/up zooms in, left/down zooms out), like Figma.
+// With `dragPans` (the Mini window, which only views), a drag pans without
+// Space. Keys are read in the host's own window.
 export function setupPanZoom(
   host: HTMLElement,
   world: Container,
   signal: AbortSignal,
+  dragPans = false,
 ) {
+  const win = host.ownerDocument.defaultView!;
   let spaceDown = false;
   let modDown = false;
   let panFrom: { x: number; y: number } | null = null;
@@ -65,11 +69,11 @@ export function setupPanZoom(
   host.addEventListener(
     "pointerdown",
     (e) => {
-      if (e.button !== 0 || !spaceDown) return;
+      if (e.button !== 0 || (!spaceDown && !dragPans)) return;
       // Keeps transform and selection (registered later) from handling it.
       claim(e);
       host.setPointerCapture(e.pointerId);
-      if (e.ctrlKey || e.metaKey) {
+      if (spaceDown && (e.ctrlKey || e.metaKey)) {
         const rect = host.getBoundingClientRect();
         zoomFrom = {
           x: e.clientX,
@@ -115,7 +119,7 @@ export function setupPanZoom(
   host.addEventListener("pointerup", endPan, { signal });
   host.addEventListener("pointercancel", endPan, { signal });
 
-  window.addEventListener(
+  win.addEventListener(
     "keydown",
     (e) => {
       modDown = e.ctrlKey || e.metaKey;
@@ -133,7 +137,7 @@ export function setupPanZoom(
     modDown = false;
     updateCursor();
   };
-  window.addEventListener(
+  win.addEventListener(
     "keyup",
     (e) => {
       modDown = e.ctrlKey || e.metaKey;
@@ -143,7 +147,7 @@ export function setupPanZoom(
     { signal },
   );
   // Keyup is lost if the window loses focus while Space is held.
-  window.addEventListener("blur", releaseSpace, { signal });
+  win.addEventListener("blur", releaseSpace, { signal });
 
   return { isSpaceDown: () => spaceDown };
 }

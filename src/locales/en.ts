@@ -33,6 +33,8 @@ export const en = {
     layoutGapX: "Horizontal Gap",
     layoutGapY: "Vertical Gap",
     hierarchy: "Hierarchy",
+    miniOpen: "This board is open in the Mini window",
+    closeMini: "Close Mini Window",
     playback: {
       play: "Play",
       pause: "Pause",
@@ -83,6 +85,7 @@ export const en = {
     zoomOut: "Zoom Out",
     zoomLevel: "Zoom level",
     flipCanvas: "Flip Canvas",
+    miniMode: "Mini Mode",
     grayscale: "Black and White",
     textTool: "Text",
     editText: "Edit Text",

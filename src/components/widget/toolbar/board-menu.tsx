@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/overlay/dropdown-menu";
 import { UploadUrlDialog } from "@/components/widget/upload/upload-url-dialog";
+import { isMiniSupported } from "@/lib/mini-window";
 import { formatShortcut, matchesShortcut, SHORTCUTS } from "@/lib/shortcuts";
 import {
   selectCanArrange,
@@ -44,6 +45,7 @@ export function BoardMenu({ onUploadFiles }: BoardMenuProps) {
   const selectedCount = useBoardStore((s) => s.selectedCount);
   const hasSelection = selectedCount > 0;
   const toggleHierarchy = useBoardStore((s) => s.toggleHierarchy);
+  const toggleMini = useBoardStore((s) => s.toggleMini);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [urlDialogOpen, setUrlDialogOpen] = useState(false);
 
@@ -264,6 +266,14 @@ export function BoardMenu({ onUploadFiles }: BoardMenuProps) {
                   {formatShortcut(SHORTCUTS.toggleHierarchy)}
                 </DropdownMenuShortcut>
               </DropdownMenuItem>
+              {isMiniSupported && (
+                <DropdownMenuItem onSelect={toggleMini}>
+                  {t("toolbar.miniMode")}
+                  <DropdownMenuShortcut>
+                    {formatShortcut(SHORTCUTS.miniMode)}
+                  </DropdownMenuShortcut>
+                </DropdownMenuItem>
+              )}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         </DropdownMenuContent>
