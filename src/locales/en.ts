@@ -85,6 +85,7 @@ export const en = {
     textTool: "Text",
     editText: "Edit Text",
     flipHorizontal: "Flip Horizontal",
+    flipVertical: "Flip Vertical",
     bringToFront: "Bring to Front",
     sendToBack: "Send to Back",
     arrange: "Tidy Up",

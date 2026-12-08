@@ -87,6 +87,7 @@ export const vi: typeof en = {
     textTool: "Text",
     editText: "Sửa text",
     flipHorizontal: "Lật ngang",
+    flipVertical: "Lật dọc",
     bringToFront: "Đưa lên trên cùng",
     sendToBack: "Đưa xuống dưới cùng",
     arrange: "Xếp gọn",

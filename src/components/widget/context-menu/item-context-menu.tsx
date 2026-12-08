@@ -146,6 +146,12 @@ export function ItemContextMenu({ at, onAfterClose }: ItemContextMenuProps) {
           {formatShortcut(SHORTCUTS.flipSelection)}
         </ContextMenuShortcut>
       </ContextMenuItem>
+      <ContextMenuItem onSelect={() => canvas?.flipSelection(true)}>
+        {t("toolbar.flipVertical")}
+        <ContextMenuShortcut>
+          {formatShortcut(SHORTCUTS.flipSelectionVertical)}
+        </ContextMenuShortcut>
+      </ContextMenuItem>
       <ContextMenuItem onSelect={() => canvas?.toggleGrayscale()}>
         {t("toolbar.grayscale")}
         <ContextMenuShortcut>

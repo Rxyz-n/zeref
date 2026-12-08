@@ -89,6 +89,7 @@ export const ru: typeof en = {
     textTool: "Текст",
     editText: "Изменить текст",
     flipHorizontal: "Отразить по горизонтали",
+    flipVertical: "Отразить по вертикали",
     bringToFront: "На передний план",
     sendToBack: "На задний план",
     arrange: "Упорядочить",

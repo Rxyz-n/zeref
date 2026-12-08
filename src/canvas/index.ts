@@ -125,9 +125,9 @@ export interface BoardCanvas {
   paste(at?: { x: number; y: number }): void;
   duplicate(): void;
   deleteSelected(): void;
-  // Mirrors the selection left to right, as by its key. Applies a crop in
-  // progress first.
-  flipSelection(): void;
+  // Mirrors the selection left to right, or with `vertical` top to bottom,
+  // as by its key. Applies a crop in progress first.
+  flipSelection(vertical?: boolean): void;
   // Moves the selection above or below every other item in the same group,
   // as by its key. Applies a crop in progress first.
   bringToFront(): void;
@@ -652,7 +652,7 @@ export function mountBoardCanvas(
     paste: (_at?: Point) => {},
     duplicate: () => {},
     remove: () => {},
-    flip: () => {},
+    flip: (_vertical: boolean) => {},
     reorder: (_toFront: boolean) => {},
     move: (_parentId: string | null, _index: number) => {},
     group: () => {},
@@ -1193,19 +1193,20 @@ export function mountBoardCanvas(
       window.addEventListener(
         "keydown",
         (e) => {
-          if (!matchesShortcut(e, SHORTCUTS.flipSelection)) return;
+          const vertical = matchesShortcut(e, SHORTCUTS.flipSelectionVertical);
+          if (!vertical && !matchesShortcut(e, SHORTCUTS.flipSelection)) return;
           if (isTextField(e.target) || keysBusy()) return;
           // Held keys would flip back and forth.
           if (!selected.size || e.repeat) return;
           e.preventDefault();
           // A drag in progress would commit over it, like undo.
           if (pressed) return;
-          flipSelected();
+          flipSelected(vertical);
         },
         { signal: listeners.signal },
       );
-      const flipSelected = () => {
-        flipItems([...selected]);
+      const flipSelected = (vertical: boolean) => {
+        flipItems([...selected], images, groups, vertical);
         history.commit();
       };
       window.addEventListener(
@@ -2100,8 +2101,8 @@ export function mountBoardCanvas(
         remove: () => {
           if (selected.size) removeSelected();
         },
-        flip: () => {
-          if (selected.size) flipSelected();
+        flip: (vertical) => {
+          if (selected.size) flipSelected(vertical);
         },
         reorder: (toFront) => {
           if (selected.size) reorderSelected(toFront);
@@ -2678,7 +2679,7 @@ export function mountBoardCanvas(
     paste: (at) => runEdit(() => edit.paste(at)),
     duplicate: () => runEdit(edit.duplicate),
     deleteSelected: () => runEdit(edit.remove),
-    flipSelection: () => runEdit(edit.flip),
+    flipSelection: (vertical = false) => runEdit(() => edit.flip(vertical)),
     bringToFront: () => runEdit(() => edit.reorder(true)),
     sendToBack: () => runEdit(() => edit.reorder(false)),
     moveSelection: (parentId, index) =>

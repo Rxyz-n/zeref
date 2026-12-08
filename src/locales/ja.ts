@@ -89,6 +89,7 @@ export const ja: typeof en = {
     textTool: "テキスト",
     editText: "テキストを編集",
     flipHorizontal: "左右反転",
+    flipVertical: "上下反転",
     bringToFront: "最前面へ移動",
     sendToBack: "最背面へ移動",
     arrange: "整頓",

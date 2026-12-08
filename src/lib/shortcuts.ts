@@ -45,6 +45,7 @@ export const SHORTCUTS = {
   grayscale: { keys: ["KeyG"], text: "G" },
   toggleHierarchy: { keys: ["KeyJ"], mod: true, text: "J" },
   flipSelection: { keys: ["KeyH"], shift: true, text: "H" },
+  flipSelectionVertical: { keys: ["KeyV"], shift: true, text: "V" },
   // As in Figma.
   bringToFront: { keys: ["BracketRight"], text: "]" },
   sendToBack: { keys: ["BracketLeft"], text: "[" },

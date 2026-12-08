@@ -1,5 +1,6 @@
 import type { BoardItem } from "./board-item";
 import { boundsOf, type Rect } from "./geometry";
+import { ancestorsOf, type Groups } from "./groups";
 
 // An item that moves and scales as a whole: an image, or a group with the
 // images in it at any depth.
@@ -26,17 +27,63 @@ export function blockBounds(images: BoardItem[]) {
   );
 }
 
-// As in Figma: mirrors the items as a whole, left to right, across the
-// vertical line through the center of their bounding box. Images swap sides
-// and rotated ones turn the other way, so the box stays put.
-export function flipItems(items: BoardItem[]) {
-  const box = boundsOf(items.flatMap((item) => item.corners()));
-  const centerX = (box.left + box.right) / 2;
-  for (const image of items) {
-    image.x = 2 * centerX - image.x;
-    image.sx = -image.sx;
-    image.rotation = -image.rotation;
-  }
+// As in Figma: mirrors the items as a whole, left to right across the
+// vertical line through the center of their bounding box, or with
+// `vertical` top to bottom across the horizontal one. Images swap sides
+// and rotated ones turn the other way, so the box stays put. A layout
+// group keeps its rows: it moves as a block, mirrored when all of it is
+// among `items` and else not at all, and each of its children flips in
+// place. `images` are the board's.
+export function flipItems(
+  items: BoardItem[],
+  images: BoardItem[],
+  groups: Groups,
+  vertical = false,
+) {
+  const centerOf = (list: BoardItem[]) => {
+    const box = boundsOf(list.flatMap((item) => item.corners()));
+    return vertical ? (box.top + box.bottom) / 2 : (box.left + box.right) / 2;
+  };
+  const shift = (image: BoardItem, by: number) => {
+    if (vertical) image.y += by;
+    else image.x += by;
+  };
+  // Mirrors `list` across `center`, looking only at the groups below
+  // `inside` (null: every group).
+  const flip = (list: BoardItem[], center: number, inside: string | null) => {
+    // Of each outermost layout group: its children's images, by child id.
+    const layouts = new Map<string, Map<string, BoardItem[]>>();
+    for (const image of list) {
+      const ids = ancestorsOf(image.parentId, groups);
+      const below = inside === null ? ids : ids.slice(0, ids.indexOf(inside));
+      const i = below.findLastIndex((id) => groups.get(id)!.layout);
+      if (i < 0) {
+        shift(image, 2 * (center - (vertical ? image.y : image.x)));
+        if (vertical) image.sy = -image.sy;
+        else image.sx = -image.sx;
+        image.rotation = -image.rotation;
+        continue;
+      }
+      let children = layouts.get(below[i]);
+      if (!children) layouts.set(below[i], (children = new Map()));
+      const child = i === 0 ? image.id : below[i - 1];
+      children.set(child, [...(children.get(child) ?? []), image]);
+    }
+    for (const [id, children] of layouts) {
+      const own = [...children.values()].flat();
+      const whole = images.every(
+        (image) =>
+          own.includes(image) ||
+          !ancestorsOf(image.parentId, groups).includes(id),
+      );
+      const by = whole ? 2 * (center - centerOf(own)) : 0;
+      for (const child of children.values()) {
+        flip(child, centerOf(child), id);
+        for (const image of child) shift(image, by);
+      }
+    }
+  };
+  flip(items, centerOf(items), null);
 }
 
 // Scales the items to the height of `items[to]`, or without `to` to their
