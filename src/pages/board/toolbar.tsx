@@ -7,17 +7,16 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Separator } from "@/components/ui/separator";
+import { BoardMenu } from "@/components/widget/toolbar/board-menu";
+import { BoardNameInput } from "@/components/widget/toolbar/board-name-input";
+import { CommandPalette } from "@/components/widget/toolbar/command-palette";
+import { GridPopover } from "@/components/widget/toolbar/grid-popover";
+import { ShortcutsDialog } from "@/components/widget/toolbar/shortcuts-dialog";
+import { ToolbarButton } from "@/components/widget/toolbar/toolbar-button";
+import { ZoomInput } from "@/components/widget/toolbar/zoom-input";
 import { isTextField } from "@/lib/dom";
 import { formatShortcut, matchesShortcut, SHORTCUTS } from "@/lib/shortcuts";
 import { useBoardStore } from "@/stores/board";
-
-import { BoardMenu } from "../../components/widget/toolbar/board-menu";
-import { BoardNameInput } from "../../components/widget/toolbar/board-name-input";
-import { CommandPalette } from "../../components/widget/toolbar/command-palette";
-import { GridPopover } from "../../components/widget/toolbar/grid-popover";
-import { ShortcutsDialog } from "../../components/widget/toolbar/shortcuts-dialog";
-import { ToolbarButton } from "../../components/widget/toolbar/toolbar-button";
-import { ZoomInput } from "../../components/widget/toolbar/zoom-input";
 
 export interface ToolbarProps {
   // Called with the image files picked from the menu.
