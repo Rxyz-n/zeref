@@ -25,6 +25,7 @@ export function DialogClose(
 // Radix only delays unmounting for animations, not transitions.
 export function DialogContent({
   className,
+  onKeyDown,
   children,
   ...props
 }: ComponentProps<typeof DialogPrimitive.Content>) {
@@ -36,6 +37,14 @@ export function DialogContent({
       />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        // Keys pressed in the dialog stop here, so the board's shortcuts on
+        // `window` don't act behind it (e.g. Delete removing the selection).
+        // Default actions still run; Radix catches Escape earlier, on
+        // `document` in the capture phase.
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          e.stopPropagation();
+        }}
         className={cn(
           // Centered with auto margins, not translate(-50%): a half-pixel
           // offset makes the text snap when the scale transition ends.

@@ -28,6 +28,7 @@ export function AlertDialogTrigger(
 // Radix only delays unmounting for animations, not transitions.
 export function AlertDialogContent({
   className,
+  onKeyDown,
   ...props
 }: ComponentProps<typeof AlertDialogPrimitive.Content>) {
   return (
@@ -38,6 +39,14 @@ export function AlertDialogContent({
       />
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
+        // Keys pressed in the dialog stop here, so the board's shortcuts on
+        // `window` don't act behind it (e.g. Delete removing the selection).
+        // Default actions still run; Radix catches Escape earlier, on
+        // `document` in the capture phase.
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          e.stopPropagation();
+        }}
         className={cn(
           // Centered with auto margins, not translate(-50%): a half-pixel
           // offset makes the text snap when the scale transition ends.
