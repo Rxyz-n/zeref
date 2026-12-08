@@ -11,7 +11,7 @@ import { holdRefs } from "@/storage/cleanup";
 import { setupAddImages } from "./add-images";
 import { setupArrangeCommands } from "./arrange-commands";
 import { setupAutoPan } from "./auto-pan";
-import { setupBars } from "./bars";
+import { createBarAnchor, setupBars } from "./bars";
 import type { BoardContext } from "./board-context";
 import { BoardImage } from "./board-image";
 import type { BoardItem, ItemType } from "./board-item";
@@ -450,6 +450,7 @@ export function mountBoardCanvas(
     () => grayscale,
     () => getMaxTextureSide(app),
   );
+  const barAnchor = createBarAnchor(host, listeners.signal);
 
   void app
     .init({
@@ -835,6 +836,7 @@ export function mountBoardCanvas(
       let reportedUnits: ReadonlySet<string> = new Set();
       const reportBars = setupBars(
         ctx,
+        barAnchor,
         crop.isCropping,
         isSingleLeaf,
         isPlayable,

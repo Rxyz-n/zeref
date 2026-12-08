@@ -22,28 +22,12 @@ const PLAYBACK_MAX_SCALE = 1.5;
 // rotate zone off the top-left corner; the rest still turns the group.
 const GROUP_BAR_OFFSET = 8;
 
-// The playback bar, the group bar and the text bar: the element they render
-// into, and what they show (see BoardCanvasEvents).
-export function setupBars(
-  {
-    host,
-    world,
-    images,
-    groups,
-    selected,
-    events,
-    signal,
-    selectionIds,
-  }: BoardContext,
-  isCropping: () => boolean,
-  // Whether the selection is one leaf of the layers tree, not a group.
-  isSingleLeaf: () => boolean,
-  // Whether the item is a GIF or video that plays.
-  isPlayable: (image: BoardItem) => image is BoardImage,
-) {
-  // The element of the playback bar and the group bar; `reportBars` places
-  // it under the GIF or video, or above the group's top-left.
-  // Pointer events pass through but on the bar itself.
+// The element of the playback bar and the group bar, which `setupBars`
+// places. Made when the canvas mounts, so it comes before the other
+// elements the canvas adds to the page.
+export function createBarAnchor(host: HTMLElement, signal: AbortSignal) {
+  // `reportBars` places it under the GIF or video, or above the group's
+  // top-left. Pointer events pass through but on the bar itself.
   const barAnchor = document.createElement("div");
   barAnchor.hidden = true;
   barAnchor.className = "pointer-events-none fixed z-30";
@@ -58,6 +42,21 @@ export function setupBars(
     },
     { passive: false, signal },
   );
+  return barAnchor;
+}
+
+// The playback bar, the group bar and the text bar: the element they render
+// into, and what they show (see BoardCanvasEvents).
+export function setupBars(
+  { host, world, images, groups, selected, events, selectionIds }: BoardContext,
+  // The element from createBarAnchor.
+  barAnchor: HTMLElement,
+  isCropping: () => boolean,
+  // Whether the selection is one leaf of the layers tree, not a group.
+  isSingleLeaf: () => boolean,
+  // Whether the item is a GIF or video that plays.
+  isPlayable: (image: BoardItem) => image is BoardImage,
+) {
   let reportedPlayback: Playback | null = null;
   let reportedGroup: SelectedGroup | null = null;
   let reportedText: SelectedText | null = null;
