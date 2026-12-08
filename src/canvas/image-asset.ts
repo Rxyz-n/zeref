@@ -5,11 +5,18 @@
 
 import { AppError } from "@/lib/error";
 
-export const VARIANTS = ["micro", "thumb", "display"] as const;
+export const VARIANTS = ["micro", "thumb", "medium", "display"] as const;
 export type Variant = (typeof VARIANTS)[number];
 
 // Long side in px. `display` is capped at runtime by the GPU texture limit.
-export const VARIANT_SIDE = { micro: 128, thumb: 256, display: 4096 };
+// `medium` is the `display` blob itself when that is no larger, and on
+// assets stored before there was one.
+export const VARIANT_SIDE = {
+  micro: 128,
+  thumb: 256,
+  medium: 1024,
+  display: 4096,
+};
 
 export interface ImageAsset {
   // SHA-256 of the file, hex.
@@ -53,11 +60,15 @@ export async function createImageAsset(
   const displaySide = Math.min(VARIANT_SIDE.display, maxTextureSide);
 
   try {
-    const scale = downscale && Math.max(width, height) > VARIANT_SIDE.display;
-    const [frameCount, micro, thumb, scaled] = await Promise.all([
+    const longSide = Math.max(width, height);
+    const scale = downscale && longSide > VARIANT_SIDE.display;
+    const [frameCount, micro, thumb, medium, scaled] = await Promise.all([
       countFrames(source),
       resize(bitmap, VARIANT_SIDE.micro),
       resize(bitmap, VARIANT_SIDE.thumb),
+      longSide > VARIANT_SIDE.medium
+        ? resize(bitmap, VARIANT_SIDE.medium)
+        : undefined,
       scale
         ? resize(bitmap, VARIANT_SIDE.display, DOWNSCALE_QUALITY)
         : undefined,
@@ -76,7 +87,7 @@ export async function createImageAsset(
         kind: animated ? "animated" : "image",
         width,
         height,
-        blobs: { micro, thumb, display },
+        blobs: { micro, thumb, medium: medium ?? display, display },
         original: animated ? source : undefined,
         frameCount: animated ? frameCount : undefined,
       },
@@ -196,12 +207,16 @@ export async function frameVariants(
   bitmap: ImageBitmap,
   displaySide: number,
 ): Promise<Record<Variant, Blob>> {
-  const [micro, thumb, display] = await Promise.all([
+  const longSide = Math.min(Math.max(bitmap.width, bitmap.height), displaySide);
+  const [micro, thumb, medium, display] = await Promise.all([
     resize(bitmap, VARIANT_SIDE.micro),
     resize(bitmap, VARIANT_SIDE.thumb),
+    longSide > VARIANT_SIDE.medium
+      ? resize(bitmap, VARIANT_SIDE.medium)
+      : undefined,
     resize(bitmap, displaySide),
   ]);
-  return { micro, thumb, display };
+  return { micro, thumb, medium: medium ?? display, display };
 }
 
 async function resize(

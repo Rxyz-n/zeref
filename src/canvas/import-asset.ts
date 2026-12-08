@@ -77,8 +77,11 @@ function createImageAssetInWorker(
       jobs.delete(data.job);
       if ("asset" in data) {
         const file = data.file ?? job.source;
-        // So `saveAsset` stores the file once.
+        // So `saveAsset` stores the file once, and `medium` not at all.
         if (data.displayIsFile) data.asset.blobs.display = file;
+        if (data.mediumIsDisplay) {
+          data.asset.blobs.medium = data.asset.blobs.display;
+        }
         job.resolve({ asset: data.asset, file });
       } else {
         job.reject(

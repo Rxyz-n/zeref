@@ -36,6 +36,7 @@ import {
   placeholderIconLoaded,
   placeIcon,
 } from "./image-badge";
+import { textureBytes } from "./texture-budget";
 import { VideoPlayer } from "./video-player";
 
 // Image inside its frame, in local units (see BoardImage).
@@ -50,8 +51,9 @@ export interface Content {
   sy: number;
 }
 
-// One image on the board. Swaps textures between variants (LOD) and frees
-// the larger ones when they are not needed.
+// One image on the board. Swaps textures between variants (LOD); the ones
+// not needed stay loaded until the texture budget frees them (see
+// texture-budget.ts).
 export class BoardImage extends BoardItem {
   readonly type: ItemType;
   // The view draws `mesh`, or `grayscaleMesh` in its place while black and
@@ -65,6 +67,9 @@ export class BoardImage extends BoardItem {
   private loading = new Map<Variant, Promise<void>>();
   // The variant `update` last wanted; null off screen.
   private wanted: Variant | null = null;
+  // When `update` last wanted each variant, for the texture budget to free
+  // the least recently wanted first.
+  private wantedAt: Partial<Record<Variant, number>> = {};
   private destroyed = false;
   // Inputs of the mesh's polygon when it was last built.
   private shape = "";
@@ -482,7 +487,10 @@ export class BoardImage extends BoardItem {
     // Loads from the old variants finish first, then go.
     await Promise.all(this.loading.values());
     for (const variant of VARIANTS) this.release(variant);
-    const wanted = new Set<Variant>(["micro", this.wanted ?? "micro"]);
+    const wanted = new Set<Variant>([
+      "micro",
+      this.loadable(this.wanted ?? "micro"),
+    ]);
     await Promise.all([...wanted].map((variant) => this.load(variant)));
   }
 
@@ -541,10 +549,13 @@ export class BoardImage extends BoardItem {
       this.placeView();
       return;
     }
-    // Off screen: drop everything but `micro`.
-    const target = wanted ?? "micro";
+    // Off screen: only `micro`.
+    const target = this.loadable(wanted ?? "micro");
 
-    if (!hold && !this.textures[target]) void this.load(target);
+    if (!hold) {
+      this.wantedAt[target] = performance.now();
+      if (!this.textures[target]) void this.load(target);
+    }
 
     if (this.grayscale && !this.grayscaleMesh) {
       this.grayscaleShader = createGrayscaleShader();
@@ -568,12 +579,67 @@ export class BoardImage extends BoardItem {
     if (texture) this.setTexture(texture);
     this.view.visible = wanted !== null && covers && texture !== undefined;
     this.placeView();
+  }
 
-    if (!hold && this.textures[target]) {
-      for (const variant of VARIANTS) {
-        if (variant !== "micro" && variant !== target) this.release(variant);
-      }
+  // `display` for `medium` when that is the same blob (see VARIANT_SIDE),
+  // so it isn't decoded twice.
+  private loadable(variant: Variant): Variant {
+    const blobs = this.stillBlobs;
+    return variant === "medium" && blobs.medium === blobs.display
+      ? "display"
+      : variant;
+  }
+
+  // Estimated bytes of `variant`'s texture, loaded or not.
+  variantBytes(variant: Variant) {
+    if (this.pending) return 0;
+    const { width, height } = this.asset;
+    const side = VARIANT_SIDE[this.loadable(variant)];
+    const scale = Math.min(1, side / Math.max(width, height));
+    return textureBytes(width * scale, height * scale);
+  }
+
+  // Bytes of the players' textures, playing or held.
+  get playerBytes() {
+    let bytes = 0;
+    for (const player of [this.animatedPlayer, this.videoPlayer, this.held]) {
+      if (player?.texture) bytes += sourceBytes(player.texture);
     }
+    return bytes;
+  }
+
+  // Bytes of all the textures loaded.
+  get loadedBytes() {
+    let bytes = this.playerBytes;
+    for (const texture of Object.values(this.textures)) {
+      bytes += sourceBytes(texture);
+    }
+    return bytes;
+  }
+
+  // Loaded variants the image can do without: not `micro`, the one `update`
+  // wants or the one drawn.
+  spareVariants() {
+    const target = this.loadable(this.wanted ?? "micro");
+    return VARIANTS.flatMap((variant) => {
+      const texture = this.textures[variant];
+      if (
+        !texture ||
+        variant === "micro" ||
+        variant === target ||
+        texture === this.mesh.texture
+      ) {
+        return [];
+      }
+      return [
+        {
+          image: this,
+          variant,
+          bytes: sourceBytes(texture),
+          wantedAt: this.wantedAt[variant] ?? 0,
+        },
+      ];
+    });
   }
 
   private placeView() {
@@ -751,7 +817,7 @@ export class BoardImage extends BoardItem {
     });
   }
 
-  private release(variant: Variant) {
+  release(variant: Variant) {
     const texture = this.textures[variant];
     if (!texture) return;
     delete this.textures[variant];
@@ -760,4 +826,8 @@ export class BoardImage extends BoardItem {
     texture.destroy(true);
     bitmap.close();
   }
+}
+
+function sourceBytes(texture: Texture) {
+  return textureBytes(texture.source.pixelWidth, texture.source.pixelHeight);
 }

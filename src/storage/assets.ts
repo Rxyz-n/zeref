@@ -50,6 +50,9 @@ export async function saveAsset(asset: ImageAsset, source: Blob) {
     await blobStore.put(`${asset.id}:original`, source);
     for (const variant of VARIANTS) {
       if (variant === "display" && !hasDisplay) continue;
+      if (variant === "medium" && asset.blobs.medium === asset.blobs.display) {
+        continue;
+      }
       await blobStore.put(`${asset.id}:${variant}`, asset.blobs[variant]);
     }
   });
@@ -69,6 +72,8 @@ export async function loadAsset(id: string): Promise<ImageAsset | undefined> {
           ? original
           : await blobStore.get(`${id}:${variant}`);
     }
+    // Not stored when it is `display` (see VARIANT_SIDE).
+    blobs.medium ??= blobs.display;
     if (!original || VARIANTS.some((variant) => !blobs[variant])) {
       return undefined;
     }
@@ -98,6 +103,7 @@ export async function savePoster(
 ) {
   await db.transaction("rw", db.blobs, async () => {
     for (const variant of VARIANTS) {
+      if (variant === "medium" && blobs.medium === blobs.display) continue;
       await blobStore.put(
         posterKey(assetId, position, variant),
         blobs[variant],
@@ -115,8 +121,11 @@ export async function loadPoster(
       blobStore.get(posterKey(assetId, position, variant)),
     ),
   );
-  if (blobs.some((blob) => !blob)) return undefined;
-  return Object.fromEntries(
-    VARIANTS.map((variant, i) => [variant, blobs[i]!]),
-  ) as Record<Variant, Blob>;
+  const poster = Object.fromEntries(
+    VARIANTS.map((variant, i) => [variant, blobs[i]]),
+  ) as Partial<Record<Variant, Blob>>;
+  // Not stored when it is `display`, as in `loadAsset`.
+  poster.medium ??= poster.display;
+  if (VARIANTS.some((variant) => !poster[variant])) return undefined;
+  return poster as Record<Variant, Blob>;
 }

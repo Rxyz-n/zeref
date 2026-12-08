@@ -21,6 +21,8 @@ export type ImageAssetResponse =
       // Whether `asset.blobs.display` is the file: posting copies blobs, so
       // the caller can't tell by comparing them.
       displayIsFile: boolean;
+      // Whether `asset.blobs.medium` is `asset.blobs.display`, as above.
+      mediumIsDisplay: boolean;
     }
   | { job: number; error: { name: string; message: string } };
 
@@ -38,6 +40,7 @@ self.onmessage = async ({ data }: MessageEvent<ImageAssetRequest>) => {
       asset,
       file: file === source ? undefined : file,
       displayIsFile: asset.blobs.display === file,
+      mediumIsDisplay: asset.blobs.medium === asset.blobs.display,
     } satisfies ImageAssetResponse);
   } catch (error) {
     // Name and message only: an error that can't be cloned would make
