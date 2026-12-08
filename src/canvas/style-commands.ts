@@ -10,7 +10,7 @@ import {
   type Group,
   type GroupStyle,
 } from "./groups";
-import { saveTextAlignDefaults } from "./text-tool";
+import { saveTextAlignDefaults, saveTextFontSize } from "./text-tool";
 import type { TextStyle } from "./types";
 
 // Ms after an opacity digit within which a second one makes a two-digit
@@ -124,6 +124,8 @@ export function setupStyleCommands(ctx: BoardContext) {
         verticalAlign: text.verticalAlign,
       });
     }
+    // New text takes the size last picked.
+    if (patch.fontSize) saveTextFontSize(text.fontSize);
     text.fit();
     // Text being edited records it with its letters once editing ends.
     if (text.editing) return;

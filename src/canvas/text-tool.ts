@@ -6,6 +6,8 @@ import { matchesShortcut, SHORTCUTS } from "@/lib/shortcuts";
 import type { BoardItem } from "./board-item";
 import {
   BoardText,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
   TEXT_MAX_LENGTH,
   type TextAlign,
   type TextVerticalAlign,
@@ -62,6 +64,15 @@ export function saveTextAlignDefaults(
   );
 }
 
+// The last font size picked, kept on this device for every board: new text
+// takes it, in board px. Until one is picked, new text is sized for the
+// zoom.
+const FONT_SIZE_KEY = "zeref:text-font-size";
+
+export function saveTextFontSize(size: number) {
+  localStorage.setItem(FONT_SIZE_KEY, String(size));
+}
+
 // `size` rounded to a usual font size, the closest by ratio: 1, 1.25, 1.5
 // or 1.75 times a power of two (…, 12, 14, 16, 20, 24, 28, 32, 40, 48, …).
 export function roundFontSize(size: number) {
@@ -74,12 +85,15 @@ export function roundFontSize(size: number) {
   );
 }
 
-// New text in the board's style, at the font size for the zoom. Off the
-// board, with a frame not yet fit to it.
+// New text in the board's style, at the last font size picked or else the
+// one for the zoom. Off the board, with a frame not yet fit to it.
 export function newText(text: string, world: Container) {
+  const saved = Number(localStorage.getItem(FONT_SIZE_KEY));
   const item = new BoardText(
     text,
-    roundFontSize(NEW_FONT_SCREEN_SIZE / zoomOf(world)),
+    saved >= FONT_SIZE_MIN && saved <= FONT_SIZE_MAX
+      ? saved
+      : roundFontSize(NEW_FONT_SCREEN_SIZE / zoomOf(world)),
   );
   Object.assign(item, textAlignDefaults());
   return item;
