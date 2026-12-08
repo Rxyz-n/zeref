@@ -102,7 +102,10 @@ export function BoardCard({ board }: BoardCardProps) {
             <IconEdit animated={false} className="size-4 p-px" />
             {t("home.edit")}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setConfirming(true)}>
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => setConfirming(true)}
+          >
             <IconDelete animated={false} />
             {t("home.delete")}
           </DropdownMenuItem>

@@ -79,7 +79,7 @@ export function DropdownMenuItem({
       data-variant={variant}
       className={cn(
         itemClass,
-        "data-inset:pl-8 data-[variant=destructive]:text-red-400 data-[variant=destructive]:data-highlighted:bg-red-500/15 data-[variant=destructive]:[&_svg]:text-red-400",
+        "data-inset:pl-8 data-[variant=destructive]:text-red-400 data-[variant=destructive]:data-highlighted:bg-red-500/15 data-[variant=destructive]:[&_svg:not([class*='text-'])]:text-red-400",
         className,
       )}
       {...props}
