@@ -4,21 +4,24 @@ import { isTextField } from "@/lib/dom";
 import { isMac } from "@/lib/platform";
 import { matchesShortcut, SHORTCUTS } from "@/lib/shortcuts";
 
-import { flowRows, gapOf } from "./arrange";
+import { gapOf } from "./arrange";
 import type { AutoPan } from "./auto-pan";
 import type { BoardItem } from "./board-item";
 import { claim, isClaimed } from "./claim";
-import type { Point, Rect } from "./geometry";
-import {
-  ancestorsOf,
-  childrenOf,
-  flatten,
-  frameInset,
-  type GroupLayout,
-  type Groups,
-} from "./groups";
+import { dashedOutline } from "./dash";
+import { rectCorners, type Point, type Rect } from "./geometry";
+import { childrenOf, flatten, type Groups } from "./groups";
 import { poseOf, type createItemTween, type ItemMove } from "./item-tween";
+import { setupGapInput } from "./layout-gap-input";
+import { drawGapHandle, gapKey, gapsOf } from "./layout-gaps";
 import type { Layouts, RowLayout } from "./layout-groups";
+import {
+  clamp,
+  resizeTo,
+  rowHeights,
+  type ResizeDrag,
+  type Side,
+} from "./layout-resize";
 import { hitTest } from "./selection";
 import { GUIDE_COLOR } from "./snap";
 import { EDGE_HIT, HANDLE_HIT } from "./transform";
@@ -28,55 +31,21 @@ import { EDGE_HIT, HANDLE_HIT } from "./transform";
 const FRAME_COLOR = 0xb1b0f2;
 // Space between the children and the frame, in screen px.
 const FRAME_PADDING = 8;
-// Dashed frame border, in screen px.
-const DASH = 4;
-const DASH_GAP = 3;
 // Insertion bar width, in screen px.
 const INSERT_WIDTH = 2;
 // From the pointer to the gap badge, right and up, in screen px.
 const BADGE_OFFSET = 12;
-// From the clicked point up to the gap input, in screen px, so it clears
-// the pointer.
-const GAP_INPUT_OFFSET = 12;
 // Screen px a press must move before it counts as a drag.
 const DRAG_THRESHOLD = 3;
 // Faint frame that follows the pointer while resizing.
 const GHOST_ALPHA = 0.4;
-// Line at the center of a hovered gap, in screen px; shorter when the gap
-// is.
-const GAP_HANDLE_LENGTH = 20;
-const GAP_HANDLE_WIDTH = 2;
-// Around the line, in screen px.
-const GAP_HANDLE_OUTLINE = 1;
-// zinc-100.
-const GAP_HANDLE_OUTLINE_COLOR = 0xf4f4f7;
 // Tint of a hovered or dragged gap.
 const GAP_ALPHA = 0.2;
-// Diagonal lines across a hovered gap, in screen px apart.
-const HATCH_SPACING = 6;
-const HATCH_ALPHA = 0.5;
 // The frame's sides don't grab the pointer this close to its corners, in
 // screen px, which are transform's.
 const CORNER_HIT = HANDLE_HIT + 2;
 
 type ItemTween = ReturnType<typeof createItemTween>;
-type Side = "left" | "right" | "top" | "bottom";
-const OPPOSITE = {
-  left: "right",
-  right: "left",
-  top: "bottom",
-  bottom: "top",
-} as const;
-
-// Space between two children in a row (`axis` "x": dragged left and right)
-// or between two rows ("y"), in world coordinates.
-interface Gap {
-  axis: "x" | "y";
-  rect: Rect;
-}
-
-// The layout's field for the gaps along `axis`.
-const gapKey = (axis: "x" | "y") => (axis === "x" ? "gapX" : "gapY");
 
 // Ctrl (⌘ on macOS), which picks images past their groups, as selection's.
 const isDeepKey = (e: { ctrlKey: boolean; metaKey: boolean }) =>
@@ -160,26 +129,7 @@ export function setupLayoutGroups(
         over: string | null;
         before: boolean;
       }
-    | {
-        type: "resize";
-        id: string;
-        origins: Map<BoardItem, Point>;
-        // Side that follows the pointer; switches to the opposite one past
-        // the middle of the smallest frame.
-        side: Side;
-        // From the pointer to that side at the press, along its axis.
-        offset: number;
-        // Frame at the press or the switch; its side opposite `side` stays.
-        from: Rect;
-        // Fields and rows for the pointer; null until it moves.
-        layout: GroupLayout | null;
-        rows: RowLayout | null;
-        // Where the dragged side would be, for the ghost.
-        to: number;
-        // Row widths at which the rows change, narrowest first, with the
-        // height each gives. Only for top and bottom.
-        heights: { rowWidth: number; height: number }[];
-      }
+    | ResizeDrag
     | {
         type: "gap";
         id: string;
@@ -203,9 +153,6 @@ export function setupLayoutGroups(
   let hoverGap: number | null = null;
   // Last pointer position over the board, in host coordinates.
   let pointer: Point | null = null;
-  // Gap input mode: the layout group, the clicked world point, which the
-  // input sits above, and the axis of the gaps it sets.
-  let gapInput: { id: string; at: Point; axis: "x" | "y" } | null = null;
   // The layout group whose gap - or = changed in the last undo step, so the
   // next press folds into it.
   let gapRun: string | null = null;
@@ -216,16 +163,15 @@ export function setupLayoutGroups(
   badge.className =
     "pointer-events-none fixed z-30 rounded-sm select-none bg-guide px-1 py-px font-mono text-[0.6875rem] font-medium whitespace-nowrap text-zinc-50 tabular-nums";
   host.append(badge);
-  // Holds the gap input, which React renders into it. In the body, not
-  // `host`, so the board's listeners don't take its presses and keys.
-  const gapAnchor = document.createElement("div");
-  gapAnchor.hidden = true;
-  gapAnchor.className = "fixed z-30";
-  document.body.append(gapAnchor);
-  signal.addEventListener("abort", () => {
-    badge.remove();
-    gapAnchor.remove();
-  });
+  signal.addEventListener("abort", () => badge.remove());
+  const gapInputs = setupGapInput(
+    host,
+    world,
+    groups,
+    history,
+    onGapInput,
+    signal,
+  );
 
   const toScreen = (p: Point) => ({
     x: world.x + p.x * world.scale.x,
@@ -331,45 +277,11 @@ export function setupLayoutGroups(
     for (const image of images) world.addChild(image.view);
   };
 
-  // Centered above the clicked point; shown before React renders the input
-  // into it, so the input can take focus.
-  const placeGapAnchor = () => {
-    gapAnchor.hidden = !gapInput;
-    if (!gapInput) return;
-    const rect = host.getBoundingClientRect();
-    const p = toScreen(gapInput.at);
-    gapAnchor.style.left = `${rect.left + p.x}px`;
-    gapAnchor.style.top = `${rect.top + p.y - GAP_INPUT_OFFSET}px`;
-    gapAnchor.style.transform = "translate(-50%, -100%)";
-  };
-
-  // Gap input mode for the layout group with `id`, opened by a click on a
-  // gap along `axis` at the world point `at`.
+  // Gap input mode, opened by a click on a gap; gaps show no hover then.
   const openGapInput = (id: string, at: Point, axis: "x" | "y") => {
-    gapInput = { id, at, axis };
     hoverGap = null;
     host.style.cursor = "";
-    placeGapAnchor();
-    onGapInput({
-      gap: Math.round(groups.get(id)!.layout![gapKey(axis)]),
-      axis,
-      anchor: gapAnchor,
-    });
-  };
-  // Closes gap input mode, setting its gaps to `gap` when given: one undo
-  // step, and the rows stay, as with - and =.
-  const closeGapInput = (gap?: number) => {
-    if (!gapInput) return;
-    const { id, axis } = gapInput;
-    gapInput = null;
-    placeGapAnchor();
-    onGapInput(null);
-    const layout = groups.get(id)?.layout;
-    const key = gapKey(axis);
-    if (layout && gap !== undefined && gap !== layout[key]) {
-      groups.get(id)!.layout = { ...layout, [key]: gap };
-      history.commit();
-    }
+    gapInputs.open(id, at, axis);
   };
 
   // ← → swap the child with the one before or after it, as seen on screen;
@@ -479,13 +391,13 @@ export function setupLayoutGroups(
       if (e.button !== 0 || isClaimed(e) || isCropping()) return;
       // A press on the board only closes gap input mode: the input's blur
       // applies the gap.
-      if (gapInput) {
+      if (gapInputs.current()) {
         claim(e);
         if (document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
         // Blurred elsewhere already, without closing it.
-        closeGapInput();
+        gapInputs.close();
         return;
       }
       const point = pointerAt(e);
@@ -514,20 +426,7 @@ export function setupLayoutGroups(
             heights: [],
           };
           if (side === "top" || side === "bottom") {
-            const { gapX, gapY } = groups.get(frame)!.layout!;
-            const sizes = rows.order.map((child) => {
-              const r = rows.rects.get(child)!;
-              return { width: r.right - r.left, height: r.bottom - r.top };
-            });
-            let rowWidth = Math.max(...sizes.map((size) => size.width));
-            // Each pass pulls at least one child up a row, until all are on
-            // one.
-            for (;;) {
-              const flow = flowRows(sizes, rowWidth, gapX, gapY, gapX);
-              drag.heights.push({ rowWidth, height: flow.height });
-              if (flow.next === Infinity) break;
-              rowWidth = flow.next;
-            }
+            drag.heights = rowHeights(rows, groups.get(frame)!.layout!);
           }
           return;
         }
@@ -602,7 +501,12 @@ export function setupLayoutGroups(
     hoverGap = null;
     // Gaps show no hover in gap input mode, nor during another drag, nor
     // under a handle.
-    if (!pointer || gapInput || isPressed() || isOverHandle(pointer)) {
+    if (
+      !pointer ||
+      gapInputs.current() ||
+      isPressed() ||
+      isOverHandle(pointer)
+    ) {
       return null;
     }
     const { frame, own } = target();
@@ -706,73 +610,8 @@ export function setupLayoutGroups(
 
   const resize = (p: Point) => {
     if (drag?.type !== "resize") return;
-    const { id, side, from } = drag;
-    const fields = groups.get(id)!.layout!;
-    // Padding and border.
-    const inset = frameInset(groups.get(id)!.style);
-    // Rows wrap by the gap in them from here on.
-    const base = { ...fields, wrapGap: fields.gapX };
-    const axis = side === "left" || side === "right" ? "x" : "y";
-    drag.to = p[axis] + drag.offset;
-    // The opposite side stays, unless in a layout group (see below).
-    const anchor = from[OPPOSITE[side]];
-    // Whether the side moves right or down to grow the frame.
-    const forward = side === "right" || side === "bottom";
-    const length = forward ? drag.to - anchor : anchor - drag.to;
-    // Of the frame along the axis, what the padding and border take on both
-    // sides.
-    const padding = 2 * inset[axis];
-    const rows = layouts.rowsOf(id)!;
-    const sizes = rows.order.map((child) => {
-      const r = rows.rects.get(child)!;
-      return { width: r.right - r.left, height: r.bottom - r.top };
-    });
-    let layout: GroupLayout;
-    // The frame's width or height, with the padding and border.
-    let size: number;
-    if (axis === "x") {
-      const widest = Math.max(...sizes.map((s) => s.width));
-      // All on one row.
-      const { gapX, gapY } = base;
-      const widestRow = flowRows(sizes, Infinity, gapX, gapY, gapX).width;
-      layout = {
-        ...base,
-        rowWidth: clamp(length - padding, widest, widestRow),
-      };
-      size = flowRows(sizes, layout.rowWidth, gapX, gapY, gapX).width + padding;
-    } else {
-      // The narrowest rows that fit the height, or the lowest ones.
-      const fit =
-        drag.heights.find((h) => h.height <= length - padding) ??
-        drag.heights.reduce((a, b) => (b.height < a.height ? b : a));
-      size = fit.height + padding;
-      layout = { ...base, rowWidth: fit.rowWidth };
-    }
-    // In a layout group, the outer rows place it: its top-left stays, and a
-    // side dragged from the left or top grows it right or down.
-    const nested = ancestorsOf(groups.get(id)!.parentId, groups).some(
-      (outer) => groups.get(outer)!.layout,
-    );
-    const start = forward ? anchor : nested ? from[side] : anchor - size;
-    // Top-left of the rows, inside the padding and border.
-    const at =
-      axis === "x"
-        ? { x: start + inset.x, y: from.top + inset.y }
-        : { x: from.left + inset.x, y: start + inset.y };
-    const next = layouts.rowsOf(id, { layout, at })!;
-    // Pushed past the middle of the smallest frame: the opposite side
-    // follows the pointer from here, and this one stays where it is, so
-    // the frame doesn't move.
-    const middle = start + size / 2;
-    if (forward ? drag.to < middle : drag.to > middle) {
-      drag.side = OPPOSITE[side];
-      drag.from = next.frame;
-      resize(p);
-      return;
-    }
-    drag.layout = layout;
-    drag.rows = next;
-    place(id, drag.origins, next);
+    resizeTo(drag, p, groups, layouts);
+    place(drag.id, drag.origins, drag.rows!);
   };
 
   // Changes the gaps along the dragged gap's axis by how far the pointer
@@ -880,32 +719,10 @@ export function setupLayoutGroups(
     { signal },
   );
 
-  const dashedRect = (r: Rect) => {
-    const corners = [
-      { x: r.left, y: r.top },
-      { x: r.right, y: r.top },
-      { x: r.right, y: r.bottom },
-      { x: r.left, y: r.bottom },
-    ];
-    // Dashes restart at each corner.
-    for (let i = 0; i < 4; i++) {
-      const a = corners[i];
-      const b = corners[(i + 1) % 4];
-      const length = Math.hypot(b.x - a.x, b.y - a.y);
-      for (let t = 0; t < length; t += DASH + DASH_GAP) {
-        const u = t / length;
-        const v = Math.min(t + DASH, length) / length;
-        overlay
-          .moveTo(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u)
-          .lineTo(a.x + (b.x - a.x) * v, a.y + (b.y - a.y) * v);
-      }
-    }
-    overlay.stroke({ width: 1, color: FRAME_COLOR });
-  };
-
   // Draws the frame, gaps and insertion bar into `overlay`, over the
   // selection's and transform's; call it every frame.
   const draw = () => {
+    const gapInput = gapInputs.current();
     // Holding Space hides the hover, which the keyup finds again.
     const hover = isSpaceDown() ? null : hoverGap;
     const t = target();
@@ -917,13 +734,17 @@ export function setupLayoutGroups(
           ? drag.rows
           : (drag?.rows ?? layouts.rowsOf(id));
     badge.hidden = true;
-    placeGapAnchor();
+    gapInputs.place();
     if (id === null || !rows || isCropping()) return;
 
     // Children selected: the frame shows the group they are laid out in. A
     // layout group selected whole has transform's frame.
     if (drag?.type === "move" || (!t.own && t.parent === id)) {
-      dashedRect(screenRect(rows.frame, FRAME_PADDING));
+      dashedOutline(
+        overlay,
+        rectCorners(screenRect(rows.frame, FRAME_PADDING)),
+      );
+      overlay.stroke({ width: 1, color: FRAME_COLOR });
     }
 
     if (drag?.type === "move" && drag.moved && drag.over) {
@@ -965,43 +786,7 @@ export function setupLayoutGroups(
         .rect(r.left, r.top, r.right - r.left, r.bottom - r.top)
         .fill({ color: GUIDE_COLOR, alpha: GAP_ALPHA });
       if (i !== gapIndex || dragAxis) return;
-      const cx = (r.left + r.right) / 2;
-      const cy = (r.top + r.bottom) / 2;
-      // Along the gap: across the children's sides it lies between.
-      const length = Math.min(
-        GAP_HANDLE_LENGTH,
-        gap.axis === "x" ? r.bottom - r.top : r.right - r.left,
-      );
-      const [w, h] =
-        gap.axis === "x"
-          ? [GAP_HANDLE_WIDTH, length]
-          : [length, GAP_HANDLE_WIDTH];
-      // Diagonal hatching along lines x + y = k, under the handle. Each k is
-      // a multiple of HATCH_SPACING, so the lines stay put as the gap moves.
-      for (
-        let k = Math.ceil((r.left + r.top) / HATCH_SPACING) * HATCH_SPACING;
-        k <= r.right + r.bottom;
-        k += HATCH_SPACING
-      ) {
-        const x0 = Math.max(r.left, k - r.bottom);
-        const x1 = Math.min(r.right, k - r.top);
-        if (x0 < x1) overlay.moveTo(x0, k - x0).lineTo(x1, k - x1);
-      }
-      overlay.stroke({ width: 1, color: GUIDE_COLOR, alpha: HATCH_ALPHA });
-      // Outlined in a light color, so it reads as over the hatching, which
-      // has its color. Both fully rounded.
-      const radius = Math.min(w, h) / 2;
-      overlay
-        .roundRect(
-          cx - w / 2 - GAP_HANDLE_OUTLINE,
-          cy - h / 2 - GAP_HANDLE_OUTLINE,
-          w + 2 * GAP_HANDLE_OUTLINE,
-          h + 2 * GAP_HANDLE_OUTLINE,
-          radius + GAP_HANDLE_OUTLINE,
-        )
-        .fill(GAP_HANDLE_OUTLINE_COLOR)
-        .roundRect(cx - w / 2, cy - h / 2, w, h, radius)
-        .fill(GUIDE_COLOR);
+      drawGapHandle(overlay, r, gap.axis);
     });
 
     if (drag?.type === "resize" && drag.rows) {
@@ -1036,7 +821,7 @@ export function setupLayoutGroups(
   };
 
   return {
-    closeGapInput,
+    closeGapInput: gapInputs.close,
     // Ends a run of - or = presses: the next starts a new undo step. Call
     // after every commit, undo and redo.
     endRun: () => (gapRun = null),
@@ -1047,54 +832,4 @@ export function setupLayoutGroups(
         : [],
     draw,
   };
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
-}
-
-// Gaps between neighbors in each row, then between each two rows across the
-// rows, inside the padding, in that order.
-function gapsOf(layout: RowLayout): Gap[] {
-  const { order, rects, rows: rowOf } = layout;
-  const gaps: Gap[] = [];
-  // Box around each row's children.
-  const rows: Rect[] = [];
-  for (const child of order) {
-    const r = rects.get(child)!;
-    const row = rowOf.get(child)!;
-    const box = rows[row];
-    rows[row] = box
-      ? {
-          left: Math.min(box.left, r.left),
-          top: Math.min(box.top, r.top),
-          right: Math.max(box.right, r.right),
-          bottom: Math.max(box.bottom, r.bottom),
-        }
-      : { ...r };
-  }
-  // As tall as the row, so it reads the same beside a shorter child.
-  order.forEach((child, i) => {
-    const prev = order[i - 1];
-    const row = rowOf.get(child)!;
-    if (!prev || rowOf.get(prev) !== row) return;
-    gaps.push({
-      axis: "x",
-      rect: {
-        left: rects.get(prev)!.right,
-        top: rows[row].top,
-        right: rects.get(child)!.left,
-        bottom: rows[row].bottom,
-      },
-    });
-  });
-  const left = Math.min(...rows.map((row) => row.left));
-  const right = Math.max(...rows.map((row) => row.right));
-  for (let i = 1; i < rows.length; i++) {
-    gaps.push({
-      axis: "y",
-      rect: { left, top: rows[i - 1].bottom, right, bottom: rows[i].top },
-    });
-  }
-  return gaps;
 }

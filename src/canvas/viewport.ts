@@ -1,6 +1,6 @@
 import type { Container } from "pixi.js";
 
-import type { Rect } from "./geometry";
+import type { Point, Rect } from "./geometry";
 
 const MIN_ZOOM = 0.01;
 const MAX_ZOOM = 16;
@@ -19,6 +19,17 @@ export interface Camera {
   zoom: number;
   x: number;
   y: number;
+}
+
+// A world point on screen, in host coordinates, and back.
+export function toScreen(world: Container, p: Point): Point {
+  return { x: world.x + p.x * world.scale.x, y: world.y + p.y * world.scale.y };
+}
+export function toWorld(world: Container, p: Point): Point {
+  return {
+    x: (p.x - world.x) / world.scale.x,
+    y: (p.y - world.y) / world.scale.y,
+  };
 }
 
 export function cameraOf(world: Container): Camera {
