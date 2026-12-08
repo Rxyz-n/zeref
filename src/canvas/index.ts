@@ -19,7 +19,6 @@ import { BoardImage } from "./board-image";
 import type { BoardItem, ItemType } from "./board-item";
 import {
   BoardText,
-  setTextTextureLimit,
   type TextAlign,
   type TextResize,
   type TextVerticalAlign,
@@ -816,7 +815,6 @@ export function mountBoardCanvas(
       }
       ready = true;
       app.canvas.classList.add("block");
-      setTextTextureLimit(getMaxTextureSide(app));
       // Text laid out with a fallback font lays out again.
       document.fonts.addEventListener("loadingdone", requestRender, {
         signal: listeners.signal,

@@ -1,14 +1,21 @@
-import { CanvasTextMetrics, Graphics, Text } from "pixi.js";
+import { Container, Graphics, Sprite } from "pixi.js";
 
 import { BoardItem } from "./board-item";
 import { boundsOf, clipToConvex, type Point } from "./geometry";
 import { grayscaleColor } from "./grayscale";
 import {
-  baselineShift,
+  glyphEpoch,
+  glyphsReady,
+  loadGlyphs,
+  releasePicture,
+  shapeLine,
+  type Picture,
+} from "./text-glyphs";
+import {
+  baseline,
   fontEpoch,
   LINE_HEIGHT,
   linesWidth,
-  TEXT_FONT_FAMILY,
   textFont,
   wrapText,
 } from "./text-layout";
@@ -33,20 +40,8 @@ export const TEXT_BACKGROUND = "#3e3e4a";
 export const FONT_SIZE_MIN = 1;
 export const FONT_SIZE_MAX = 10_000;
 
-// Largest texture side the GPU takes; set once the renderer is ready.
-let maxTextureSide = 4096;
-export function setTextTextureLimit(side: number) {
-  maxTextureSide = side;
-}
-
-// Ms the zoom stays put before text is drawn again at its resolution.
-const REDRAW_DELAY = 150;
-// Room around the letters in the texture, by font size, for marks drawn
-// past the line (stacked Vietnamese diacritics).
-const PADDING = 0.25;
-
-// One text item: letters drawn with Pixi Text over an optional background
-// (a sticky note). Transform only changes the frame, never the letters'
+// One text item: letters drawn as shapes, emoji as pictures (see
+// text-glyphs), over an optional background (a sticky note). Transform only changes the frame, never the letters'
 // size: `sx` and `sy` stay ±1, flips only. Anything that scales items sets
 // them, and `settle` turns that into the frame.
 export class BoardText extends BoardItem {
@@ -65,7 +60,7 @@ export class BoardText extends BoardItem {
   editing = false;
 
   private readonly fill = new Graphics();
-  private readonly label: Text;
+  private readonly letters = new Container();
   // The groups' clips, masking the letters; the background is cut itself.
   private readonly mask = new Graphics();
   private destroyed = false;
@@ -74,11 +69,12 @@ export class BoardText extends BoardItem {
   // Inputs of the letters and of the shapes when last drawn.
   private drawn = "";
   private shaped = "";
-  // Resolution the letters are drawn at, and the one the zoom wants, since
-  // when.
-  private resolution = 0;
-  private wanted = 0;
-  private wantedSince = 0;
+  // Whether new letters wait for font files; the old ones show until then.
+  private glyphsPending = false;
+  // Width of each line drawn, in board px.
+  private lineWidths: number[] = [];
+  // Pictures the letters hold, one per glyph drawing one.
+  private pictures: Picture[] = [];
   // Lines as last wrapped, with what they were wrapped from.
   private wrapped = { key: "", lines: [] as string[] };
 
@@ -91,15 +87,7 @@ export class BoardText extends BoardItem {
     super({ width: 1, height: fontSize * LINE_HEIGHT }, name, id);
     this.text = text;
     this.fontSize = fontSize;
-    this.label = new Text({
-      text: "",
-      style: {
-        // A copy: Pixi quotes the names in the array it is given.
-        fontFamily: [...TEXT_FONT_FAMILY],
-        whiteSpace: "pre",
-      },
-    });
-    this.view.addChild(this.fill, this.label, this.mask);
+    this.view.addChild(this.fill, this.letters, this.mask);
     this.view.visible = false;
   }
 
@@ -132,16 +120,16 @@ export class BoardText extends BoardItem {
     try {
       await document.fonts.load(textFont(this.fontSize), this.text || " ");
     } catch {
-      // Drawn with the fallback font.
+      // Laid out with the fallback font.
     }
+    await loadGlyphs(this.text);
     if (this.destroyed) return;
-    CanvasTextMetrics.clearMetrics();
     this.fontsReady = true;
     this.drawn = "";
   }
 
   get isLoading() {
-    return !this.fontsReady || this.wanted !== this.resolution;
+    return !this.fontsReady || this.glyphsPending;
   }
 
   // Lines as drawn: wrapped at the frame's width but in auto-width.
@@ -248,58 +236,84 @@ export class BoardText extends BoardItem {
     return { x: p.x / Math.abs(this.sx), y: p.y / Math.abs(this.sy) };
   }
 
-  // Draws the text for the view: `onScreen` false hides it. `worldScale`
-  // gives the zoom, which the letters are drawn sharp for once it stays
-  // put; `hold` keeps their resolution as it is (a camera move in
-  // progress).
-  update(
-    onScreen: boolean,
-    worldScale: { x: number; y: number },
-    hold = false,
-  ) {
+  // Draws the text for the view: `onScreen` false hides it.
+  update(onScreen: boolean) {
     this.view.visible = onScreen && this.fontsReady;
     if (!this.view.visible) {
-      // Drawn again for the zoom when back on screen.
-      this.wanted = this.resolution;
+      // Not waited for off screen.
+      this.glyphsPending = false;
       return;
     }
     const width = this.width;
     const height = this.height;
-    const color = this.grayscale ? grayscaleColor(this.color) : this.color;
     const lines = this.lines();
-    const text = lines.join("\n");
-    const drawn = [text, this.fontSize, color, this.align, fontEpoch()].join();
+    const color = this.grayscale ? grayscaleColor(this.color) : this.color;
+    const drawn = [
+      lines.join("\n"),
+      this.fontSize,
+      color,
+      this.grayscale,
+      fontEpoch(),
+      glyphEpoch(),
+    ].join();
     if (drawn !== this.drawn) {
-      this.drawn = drawn;
-      this.label.text = text;
-      this.label.style.fontSize = this.fontSize;
-      this.label.style.lineHeight = this.fontSize * LINE_HEIGHT;
-      this.label.style.padding = Math.ceil(this.fontSize * PADDING);
-      this.label.style.fill = color;
-      this.label.style.align = this.align;
+      this.glyphsPending = !glyphsReady(this.text);
+      if (!this.glyphsPending) {
+        this.drawn = drawn;
+        this.drawLetters(lines, color);
+      }
     }
-    const lineWidth = CanvasTextMetrics.measureText(
-      text,
-      this.label.style,
-    ).width;
-    this.label.x =
-      this.align === "left"
-        ? -width / 2
-        : this.align === "right"
-          ? width / 2 - lineWidth
-          : -lineWidth / 2;
-    this.label.y = this.blockTop() + baselineShift(this.fontSize);
-    this.label.visible = !this.editing;
+    const top = this.blockTop() + baseline(this.fontSize);
+    const lineHeight = this.fontSize * LINE_HEIGHT;
+    this.letters.children.forEach((line, i) => {
+      const lineWidth = this.lineWidths[i];
+      line.position.set(
+        this.align === "left"
+          ? -width / 2
+          : this.align === "right"
+            ? width / 2 - lineWidth
+            : -lineWidth / 2,
+        top + i * lineHeight,
+      );
+    });
+    this.letters.visible = !this.editing;
     this.updateShapes(width, height);
-    this.updateResolution(
-      Math.abs(worldScale.y),
-      Math.max(lineWidth, lines.length * this.fontSize * LINE_HEIGHT),
-      hold,
-    );
     this.view.position.set(this.x, this.y);
     this.view.rotation = this.rotation;
     this.view.scale.set(Math.sign(this.sx) || 1, Math.sign(this.sy) || 1);
     this.view.alpha = this.opacity * this.groupOpacity;
+  }
+
+  // Lays `lines` out in `color`: one container of glyphs for each, starting
+  // on its baseline.
+  private drawLetters(lines: string[], color: string) {
+    for (const line of this.letters.removeChildren()) {
+      line.destroy({ children: true });
+    }
+    // Released once the new letters hold theirs, so pictures both use
+    // aren't freed in between.
+    const released = this.pictures;
+    this.pictures = [];
+    this.lineWidths = lines.map((text) => {
+      const { glyphs, width } = shapeLine(text, this.fontSize, this.grayscale);
+      const line = new Container();
+      for (const glyph of glyphs) {
+        const letter =
+          glyph.kind === "shape"
+            ? new Graphics(glyph.shape)
+            : new Sprite(glyph.texture);
+        letter.position.set(glyph.x, glyph.y);
+        letter.scale.set(glyph.scale);
+        if (glyph.kind === "picture") this.pictures.push(glyph.picture);
+        if (glyph.kind === "shape" || !glyph.picture.colored) {
+          letter.tint = color;
+        }
+        line.addChild(letter);
+      }
+      this.letters.addChild(line);
+      return width;
+    });
+    released.forEach(releasePicture);
   }
 
   // Background and the groups' clips, in board px along the frame's axes.
@@ -335,7 +349,7 @@ export class BoardText extends BoardItem {
     }
     this.mask.clear();
     if (!clips.length) {
-      this.label.mask = null;
+      this.letters.mask = null;
       return;
     }
     let polygon = clips[0];
@@ -343,32 +357,13 @@ export class BoardText extends BoardItem {
     if (polygon.length >= 3) {
       this.mask.poly(polygon.flatMap((p) => [p.x, p.y])).fill(0xffffff);
     }
-    this.label.mask = this.mask;
-  }
-
-  // Draws the letters again for `zoom` once it stays put, at the screen's
-  // resolution, in steps of √2, within the GPU's texture limit for `side`,
-  // the block's longest side in board px.
-  private updateResolution(zoom: number, side: number, hold: boolean) {
-    const exact = window.devicePixelRatio * zoom;
-    const stepped = 2 ** (Math.round(Math.log2(exact) * 2) / 2);
-    const padded = side + 2 * Math.ceil(this.fontSize * PADDING);
-    const wanted = Math.min(stepped, maxTextureSide / Math.max(1, padded));
-    const now = performance.now();
-    if (wanted !== this.wanted) {
-      this.wanted = wanted;
-      this.wantedSince = now;
-    }
-    if (wanted === this.resolution) return;
-    if (this.resolution && (hold || now - this.wantedSince < REDRAW_DELAY)) {
-      return;
-    }
-    this.resolution = wanted;
-    this.label.resolution = wanted;
+    this.letters.mask = this.mask;
   }
 
   destroy() {
     this.destroyed = true;
     this.view.destroy({ children: true });
+    this.pictures.forEach(releasePicture);
+    this.pictures = [];
   }
 }

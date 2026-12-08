@@ -106,14 +106,20 @@ export function setShaderTexture(shader: Shader, texture: Texture) {
 // A "#rrggbb" color in black and white, as the shader turns textures: a
 // gray with the color's relative luminance, so its L*.
 export function grayscaleColor(color: string) {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(color.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  const gray = y <= 0.0031308 ? y * 12.92 : 1.055 * y ** (1 / 2.4) - 0.055;
-  const hex = Math.round(gray * 255)
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  const hex = Math.round(grayOf(r, g, b) * 255)
     .toString(16)
     .padStart(2, "0");
   return `#${hex}${hex}${hex}`;
+}
+
+// Gray, 0 to 1, that sRGB channels 0 to 255 turn into, as the shader turns
+// them: their relative luminance, encoded back.
+export function grayOf(r: number, g: number, b: number) {
+  const [lr, lg, lb] = [r, g, b].map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const y = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+  return y <= 0.0031308 ? y * 12.92 : 1.055 * y ** (1 / 2.4) - 0.055;
 }

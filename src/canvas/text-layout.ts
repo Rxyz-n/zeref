@@ -169,27 +169,23 @@ export function linesWidth(lines: string[], fontSize: number) {
   return Math.max(0, ...lines.map((line) => measure(line, fontSize)));
 }
 
-// Shift down that puts Pixi's baseline where CSS puts it, in board px at
-// `fontSize`: CSS centers the font's ascent and descent in the line, Pixi
-// the ink of a few tall and deep letters (see CanvasTextMetrics).
-const shifts = new Map<number, number>();
-export function baselineShift(fontSize: number) {
-  let shift = shifts.get(fontSize);
-  if (shift === undefined) {
+// Distance from a line's top to its baseline, in board px at `fontSize`,
+// where CSS puts it: the font's ascent and descent centered in the line.
+const baselines = new Map<number, number>();
+export function baseline(fontSize: number) {
+  let offset = baselines.get(fontSize);
+  if (offset === undefined) {
     context ??= newContext();
     context.font = textFont(fontSize);
     const font = context.measureText("Hg");
-    const ink = context.measureText(
-      CanvasTextMetrics.METRICS_STRING + CanvasTextMetrics.BASELINE_SYMBOL,
-    );
-    shift =
-      (font.fontBoundingBoxAscent -
-        font.fontBoundingBoxDescent -
-        (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent)) /
+    offset =
+      (fontSize * LINE_HEIGHT +
+        font.fontBoundingBoxAscent -
+        font.fontBoundingBoxDescent) /
       2;
-    shifts.set(fontSize, shift);
+    baselines.set(fontSize, offset);
   }
-  return shift;
+  return offset;
 }
 
 // Counts the fonts that finished loading, which change how text measures,
@@ -201,6 +197,6 @@ document.fonts.addEventListener("loadingdone", () => {
   // A context keeps the font it resolved when `font` was set.
   context = null;
   pieceWidths.clear();
-  shifts.clear();
+  baselines.clear();
   CanvasTextMetrics.clearMetrics();
 });

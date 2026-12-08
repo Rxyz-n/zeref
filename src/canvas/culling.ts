@@ -7,7 +7,7 @@ import { intersects } from "./geometry";
 import { VARIANT_SIDE, type Variant } from "./image-asset";
 import { zoomOf } from "./viewport";
 
-// Culling and LOD, run every frame; text is drawn again for the zoom. `holdLod` loads and frees no textures,
+// Culling and LOD, run every frame. `holdLod` loads and frees no textures,
 // for a camera or item move in progress: it would otherwise swap variants
 // for zooms or sizes it only passes through, and each upload stalls a
 // frame.
@@ -42,7 +42,7 @@ export function updateImages(
   for (const image of images) {
     if (image instanceof BoardText) {
       // Letters overflowing a fixed frame show past it.
-      image.update(intersects(image.drawnBounds(), area), world.scale, holdLod);
+      image.update(intersects(image.drawnBounds(), area));
       continue;
     }
     const onScreen = intersects(image.bounds(), area);
