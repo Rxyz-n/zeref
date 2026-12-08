@@ -171,7 +171,8 @@ export interface BoardCanvas {
   // Sets how the grid looks.
   setGrid(config: GridConfig): void;
   // Turns the selected images, or every image when none is selected, black
-  // and white, or back to color when they all already are. Undoable.
+  // and white, or back to color when they all already are. Undoable. On an
+  // empty board it only flips the state images added next take.
   toggleGrayscale(): void;
   // Mirrors the view left to right around the center of the screen. Only
   // the view changes; items keep their data.
@@ -210,8 +211,9 @@ export interface BoardCanvasEvents {
   onZoomChange(zoom: number): void;
   // Fires after every commit, undo and redo.
   onHistoryChange(canUndo: boolean, canRedo: boolean): void;
-  // Whether every image is black and white (false with no images). Fires
-  // with `onHistoryChange`.
+  // Whether every image is black and white; with no images, the state
+  // images added next take. Fires with `onHistoryChange` and on toggling
+  // an empty board.
   onGrayscaleChange(all: boolean): void;
   // Number of items on the board. Fires with `onHistoryChange`.
   onItemCountChange(count: number): void;
@@ -458,10 +460,14 @@ export function mountBoardCanvas(
   let styleRun: string | null = null;
   // Editing layout groups on the board; set once Pixi is ready.
   let layoutUi: ReturnType<typeof setupLayoutGroups> | null = null;
-  const reportGrayscale = () =>
-    events.onGrayscaleChange(
-      images.length > 0 && images.every((image) => image.grayscale),
-    );
+  // Black and white as the toolbar shows it: whether every image is. An
+  // empty board keeps the last state, and toggling flips it there. Images
+  // added while it's on come in black and white. Not saved.
+  let grayscale = false;
+  const reportGrayscale = () => {
+    if (images.length) grayscale = images.every((image) => image.grayscale);
+    events.onGrayscaleChange(grayscale);
+  };
   const reportItems = () => {
     const byId = new Map(images.map((image) => [image.id, image]));
     events.onItemsChange(
@@ -2434,6 +2440,7 @@ export function mountBoardCanvas(
       if (disposed) return 0;
       for (const image of added) {
         pending.splice(pending.indexOf(image), 1);
+        image.grayscale = grayscale;
         world.addChild(image.view);
         images.push(image);
       }
@@ -2493,6 +2500,11 @@ export function mountBoardCanvas(
     toggleGrayscale: () => {
       // A drag in progress would commit over it, like undo.
       if (!ready || pressed) return;
+      if (!images.length) {
+        grayscale = !grayscale;
+        reportGrayscale();
+        return;
+      }
       itemTween.finish();
       applyCrop();
       const targets = selected.size ? [...selected] : images;
