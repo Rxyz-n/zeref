@@ -105,6 +105,7 @@ export const SHORTCUTS = {
   toggleSnap: { keys: ["Semicolon"], mod: true, shift: true, text: ";" },
   // By character: "?" sits on a different key on each layout.
   shortcutsPanel: { keys: ["?"], shift: "any", text: "?" },
+  commandPalette: { keys: ["k"], mod: true, text: "K" },
 } satisfies Record<string, Shortcut | Shortcut[]>;
 
 export function matchesShortcut(

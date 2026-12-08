@@ -25,15 +25,21 @@ export function DialogClose(
 // Radix only delays unmounting for animations, not transitions.
 export function DialogContent({
   className,
+  overlayClassName,
   onKeyDown,
   children,
   ...props
-}: ComponentProps<typeof DialogPrimitive.Content>) {
+}: ComponentProps<typeof DialogPrimitive.Content> & {
+  overlayClassName?: string;
+}) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
         data-slot="dialog-overlay"
-        className="fixed inset-0 z-50 bg-zinc-950/70 transition-opacity duration-250 ease-out data-[state=closed]:animate-fade-out starting:opacity-0"
+        className={cn(
+          "fixed inset-0 z-50 bg-zinc-950/70 transition-opacity duration-250 ease-out data-[state=closed]:animate-fade-out starting:opacity-0",
+          overlayClassName,
+        )}
       />
       <DialogPrimitive.Content
         data-slot="dialog-content"

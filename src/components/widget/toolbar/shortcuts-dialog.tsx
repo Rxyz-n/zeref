@@ -1,5 +1,5 @@
 import { CircleQuestionMark as IconHelp } from "pulsoicon-react/icons/circle-question-mark";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -55,22 +55,27 @@ const LAYOUTS: { className: string; columns: GroupId[][] }[] = [
   },
 ];
 
+export interface ShortcutsDialogProps {
+  // Held by the toolbar, so the command palette can open it too.
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
 // Toolbar button that opens the list of every keyboard shortcut, also opened
 // with "?".
-export function ShortcutsDialog() {
+export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!matchesShortcut(e, SHORTCUTS.shortcutsPanel)) return;
       if (isTextField(e.target)) return;
       e.preventDefault();
-      setOpen(true);
+      onOpenChange(true);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [onOpenChange]);
 
   const groups: Record<GroupId, [string, [string, Shortcut | Shortcut[]][]]> = {
     general: [
@@ -80,6 +85,7 @@ export function ShortcutsDialog() {
         [t("toolbar.undo"), SHORTCUTS.undo],
         [t("toolbar.redo"), SHORTCUTS.redo],
         [t("shortcuts.title"), SHORTCUTS.shortcutsPanel],
+        [t("commandPalette.title"), SHORTCUTS.commandPalette],
       ],
     ],
     edit: [
@@ -163,7 +169,7 @@ export function ShortcutsDialog() {
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
         <ToolbarButton
           tooltip={t("shortcuts.title")}

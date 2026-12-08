@@ -219,6 +219,11 @@ export const ja: typeof en = {
     nextFrame: "次のフレーム / 5秒進む",
     toggleMute: "ミュート / ミュート解除",
   },
+  commandPalette: {
+    title: "コマンドパレット",
+    placeholder: "コマンドを検索…",
+    empty: "一致するコマンドはありません",
+  },
   error: {
     offline: "オフラインです",
     network:

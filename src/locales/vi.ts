@@ -217,6 +217,11 @@ export const vi: typeof en = {
     nextFrame: "Khung hình sau hoặc tiến 5 giây",
     toggleMute: "Tắt hoặc bật tiếng",
   },
+  commandPalette: {
+    title: "Bảng lệnh",
+    placeholder: "Tìm lệnh…",
+    empty: "Không có lệnh nào khớp",
+  },
   error: {
     offline: "Bạn đang offline",
     network:

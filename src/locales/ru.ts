@@ -219,6 +219,11 @@ export const ru: typeof en = {
     nextFrame: "Следующий кадр или вперёд на 5 секунд",
     toggleMute: "Выключить или включить звук",
   },
+  commandPalette: {
+    title: "Палитра команд",
+    placeholder: "Поиск команд…",
+    empty: "Нет подходящих команд",
+  },
   error: {
     offline: "Нет подключения к интернету",
     network:

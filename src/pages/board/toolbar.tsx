@@ -3,7 +3,7 @@ import { Minus as IconSubtract } from "pulsoicon-react/icons/minus";
 import { Plus as IconAdd } from "pulsoicon-react/icons/plus";
 import { TrianglesCenterlineDashedHorizontal as IconFlip } from "pulsoicon-react/icons/triangles-centerline-dashed-horizontal";
 import { Type as IconText } from "pulsoicon-react/icons/type";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Separator } from "@/components/ui/separator";
@@ -13,6 +13,7 @@ import { useBoardStore } from "@/stores/board";
 
 import { BoardMenu } from "../../components/widget/toolbar/board-menu";
 import { BoardNameInput } from "../../components/widget/toolbar/board-name-input";
+import { CommandPalette } from "../../components/widget/toolbar/command-palette";
 import { GridPopover } from "../../components/widget/toolbar/grid-popover";
 import { ShortcutsDialog } from "../../components/widget/toolbar/shortcuts-dialog";
 import { ToolbarButton } from "../../components/widget/toolbar/toolbar-button";
@@ -31,6 +32,7 @@ export function Toolbar({ onUploadFiles }: ToolbarProps) {
   const toggleFlip = useBoardStore((s) => s.toggleFlip);
   const grayscale = useBoardStore((s) => s.grayscale);
   const textTool = useBoardStore((s) => s.textTool);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   // Flips the canvas or toggles black and white.
   useEffect(() => {
@@ -102,7 +104,11 @@ export function Toolbar({ onUploadFiles }: ToolbarProps) {
       </ToolbarButton>
       <GridPopover />
       <Separator orientation="vertical" className="mx-1 h-4 self-center" />
-      <ShortcutsDialog />
+      <CommandPalette
+        onUploadFiles={onUploadFiles}
+        onShowShortcuts={() => setShortcutsOpen(true)}
+      />
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </div>
   );
 }

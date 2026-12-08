@@ -215,6 +215,11 @@ export const en = {
     nextFrame: "Next Frame or Forward 5 Seconds",
     toggleMute: "Mute or Unmute",
   },
+  commandPalette: {
+    title: "Command Palette",
+    placeholder: "Search commands…",
+    empty: "No commands match",
+  },
   error: {
     offline: "You're offline",
     network:
