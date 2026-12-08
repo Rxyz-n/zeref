@@ -51,6 +51,7 @@ import { createItemTween, poseOf, type ItemPose } from "./item-tween";
 import { setupLayoutGroups } from "./layout-group";
 import { createLayouts } from "./layout-groups";
 import { setupPanZoom } from "./pan-zoom";
+import { createPlayback } from "./playback";
 import { hitTest, setupSelection } from "./selection";
 import { loadFonts } from "./text-layout";
 import { newText, saveTextAlignDefaults, setupTextTool } from "./text-tool";
@@ -233,9 +234,6 @@ export function mountBoardCanvas(
     images: imagesIn([id], images, groups),
     box: groups.has(id),
   });
-  // Animated images and videos playing or paused on a frame. They stop once
-  // deselected, and on their own off screen.
-  const playing = new Set<BoardImage>();
   // Last opacity digit, while a second one may still follow: when, on which
   // images and groups, and whether it added an undo step for the second to
   // fold into.
@@ -486,49 +484,20 @@ export function mountBoardCanvas(
     });
   };
 
-  const selectedAnimated = () =>
-    [...selected].filter(
-      (image) => image instanceof BoardImage && image.asset.kind === "animated",
-    ) as BoardImage[];
-  // Animated images and videos. For now a video larger than the GPU's
-  // texture limit only shows its still frame: it couldn't be uploaded.
-  const isPlayable = (image: BoardItem): image is BoardImage =>
-    image instanceof BoardImage &&
-    !image.isPending &&
-    (image.asset.kind === "animated" ||
-      (image.asset.kind === "video" &&
-        Math.max(image.asset.width, image.asset.height) <=
-          getMaxTextureSide(app)));
-  const selectedPlayable = () => [...selected].filter(isPlayable);
-  const setPlaying = (play: boolean) => {
-    for (const image of selectedPlayable()) {
-      if (play) {
-        image.play(requestRender);
-        playing.add(image);
-      } else image.pause();
-    }
-    // Shows the badge, and the bar's state.
-    requestRender();
-  };
-  // Playing videos apply it on their next frame.
-  const setMuted = (muted: boolean) => {
-    for (const image of selected) {
-      if (!(image instanceof BoardImage) || image.asset.kind !== "video") {
-        continue;
-      }
-      image.muted = muted;
-      // Turned down to nothing: turning the sound on must be heard.
-      if (!muted && image.volume === 0) image.volume = 1;
-    }
-    requestRender();
-  };
-  const stepFrame = (delta: number) => {
-    for (const image of selectedPlayable()) {
-      image.step(delta, requestRender);
-      playing.add(image);
-    }
-    requestRender();
-  };
+  const {
+    playing,
+    isPlayable,
+    selectedPlayable,
+    setPlaying,
+    setMuted,
+    stepFrame,
+    seekFrame,
+    seekTime,
+    setVolume,
+    setLoop,
+    setSpeed,
+  } = createPlayback(selected, () => getMaxTextureSide(app), requestRender);
+
   // The element of the playback bar and the group bar; `reportBars` places
   // it under the GIF or video, or above the group's top-left.
   // Pointer events pass through but on the bar itself.
@@ -2506,41 +2475,11 @@ export function mountBoardCanvas(
     setPlaying,
     stepFrame,
     setMuted,
-    seekFrame: (index) => {
-      for (const image of selectedAnimated()) {
-        image.seek(index, requestRender);
-        playing.add(image);
-      }
-      requestRender();
-    },
-    seekTime: (seconds) => {
-      for (const image of selectedPlayable()) {
-        if (image.asset.kind !== "video") continue;
-        image.seekTime(seconds, requestRender);
-        playing.add(image);
-      }
-      requestRender();
-    },
-    setVolume: (volume) => {
-      // Playing videos apply it on their next frame.
-      for (const image of selected) {
-        if (!(image instanceof BoardImage) || image.asset.kind !== "video") {
-          continue;
-        }
-        image.volume = volume;
-        image.muted = volume === 0;
-      }
-      requestRender();
-    },
-    setLoop: (loop) => {
-      // Playing videos apply it on their next frame.
-      for (const image of selectedPlayable()) image.loop = loop;
-      requestRender();
-    },
-    setSpeed: (speed) => {
-      for (const image of selectedPlayable()) image.speed = speed;
-      requestRender();
-    },
+    seekFrame,
+    seekTime,
+    setVolume,
+    setLoop,
+    setSpeed,
     thumbnail: () => renderThumbnail(images, groups),
     destroy: () => {
       disposed = true;
