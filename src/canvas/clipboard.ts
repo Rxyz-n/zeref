@@ -322,3 +322,5 @@ export function setupClipboard(
     duplicateSelected,
   };
 }
+
+export type Clipboard = ReturnType<typeof setupClipboard>;

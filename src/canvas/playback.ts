@@ -102,3 +102,5 @@ export function createPlayback(
     setSpeed,
   };
 }
+
+export type PlaybackCommands = ReturnType<typeof createPlayback>;

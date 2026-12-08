@@ -4,9 +4,7 @@ import { Application, Container, Graphics } from "pixi.js";
 // 'unsafe-eval'; see vite.config.ts).
 import "pixi.js/unsafe-eval";
 
-import { isMediaType, isTextField } from "@/lib/dom";
 import { DEFAULT_GRID } from "@/lib/grid";
-import { matchesShortcut, SHORTCUTS } from "@/lib/shortcuts";
 import { loadAsset } from "@/storage/assets";
 import { holdRefs } from "@/storage/cleanup";
 
@@ -40,6 +38,7 @@ import {
 import { createHistory } from "./history";
 import { VARIANT_SIDE, type ImageAsset } from "./image-asset";
 import { createItemTween, type ItemPose } from "./item-tween";
+import { setupKeys } from "./keys";
 import { setupLayoutGroups } from "./layout-group";
 import { createLayouts } from "./layout-groups";
 import { setupPanZoom } from "./pan-zoom";
@@ -403,10 +402,14 @@ export function mountBoardCanvas(
     });
   };
 
+  const playback = createPlayback(
+    selected,
+    () => getMaxTextureSide(app),
+    requestRender,
+  );
   const {
     playing,
     isPlayable,
-    selectedPlayable,
     setPlaying,
     setMuted,
     stepFrame,
@@ -415,7 +418,7 @@ export function mountBoardCanvas(
     setVolume,
     setLoop,
     setSpeed,
-  } = createPlayback(selected, () => getMaxTextureSide(app), requestRender);
+  } = playback;
   const ctx: BoardContext = {
     app,
     host,
@@ -739,41 +742,9 @@ export function mountBoardCanvas(
       // reach the board mid-edit only when the text's field has lost focus,
       // and would act on the item being edited.
       const keysBusy = () => crop.isCropping() || textTool!.isEditing();
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          // Zoom keys override the browser's page zoom. Select all
-          // takes every item, or every item of the group the selection is
-          // in; undo and redo use the board history.
-          const isUndo = matchesShortcut(e, SHORTCUTS.undo);
-          if (isUndo || matchesShortcut(e, SHORTCUTS.redo)) {
-            // Text fields keep their own undo.
-            if (isTextField(e.target) || textTool!.isEditing()) return;
-            e.preventDefault();
-            if (isUndo) undo();
-            else redo();
-            return;
-          }
-          if (matchesShortcut(e, SHORTCUTS.zoomIn)) {
-            e.preventDefault();
-            zoomCenter((zoom) => zoom * ZOOM_STEP);
-          } else if (matchesShortcut(e, SHORTCUTS.zoomOut)) {
-            e.preventDefault();
-            zoomCenter((zoom) => zoom / ZOOM_STEP);
-          } else if (matchesShortcut(e, SHORTCUTS.selectAll)) {
-            // Text fields keep their own select all.
-            if (isTextField(e.target)) return;
-            // Stop the browser from selecting the page's text.
-            e.preventDefault();
-            selectAll();
-          }
-        },
-        { signal: listeners.signal },
-      );
       const structure = setupStructureCommands(ctx);
       const {
         removeSelected,
-        stepSelected,
         reorderSelected,
         groupSelected,
         ungroupSelected,
@@ -788,7 +759,6 @@ export function mountBoardCanvas(
       );
       const {
         flipSelected,
-        nudge,
         arrangeSelected,
         layoutSelected,
         matchHeightSelected,
@@ -798,286 +768,15 @@ export function mountBoardCanvas(
         style.endRun();
         arrange.endRun();
       };
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (!matchesShortcut(e, SHORTCUTS.delete)) return;
-          if (isTextField(e.target) || keysBusy()) return;
-          if (!selected.size || e.repeat) return;
-          e.preventDefault();
-          removeSelected();
-        },
-        { signal: listeners.signal },
+      const clipboard = setupClipboard(
+        ctx,
+        addAsset,
+        assetOf,
+        keysBusy,
+        () => pointer,
       );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (!matchesShortcut(e, SHORTCUTS.opacity)) return;
-          if (isTextField(e.target) || keysBusy()) return;
-          // Held keys would read as typing the digit twice.
-          if (!selected.size || e.repeat) return;
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (pressed) return;
-          style.typeOpacity(Number(e.code.at(-1)), e.timeStamp);
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          const vertical = matchesShortcut(e, SHORTCUTS.flipSelectionVertical);
-          if (!vertical && !matchesShortcut(e, SHORTCUTS.flipSelection)) return;
-          if (isTextField(e.target) || keysBusy()) return;
-          // Held keys would flip back and forth.
-          if (!selected.size || e.repeat) return;
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (pressed) return;
-          flipSelected(vertical);
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (!matchesShortcut(e, SHORTCUTS.nudge)) return;
-          // Menus, selects and text fields move their own focus or caret. A
-          // layout group takes the plain arrow keys for a child it moves in
-          // its rows.
-          if (e.defaultPrevented || isTextField(e.target)) return;
-          if (keysBusy() || !selected.size) return;
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (pressed) return;
-          nudge(e.code, e.shiftKey, e.repeat);
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          const toFront = matchesShortcut(e, SHORTCUTS.bringToFront);
-          if (!toFront && !matchesShortcut(e, SHORTCUTS.sendToBack)) return;
-          if (isTextField(e.target) || keysBusy()) return;
-          if (!selected.size) return;
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (pressed) return;
-          reorderSelected(toFront);
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          const forward = matchesShortcut(e, SHORTCUTS.bringForward);
-          if (!forward && !matchesShortcut(e, SHORTCUTS.sendBackward)) return;
-          if (isTextField(e.target) || keysBusy()) return;
-          if (!selected.size) return;
-          // Also stops the browser's back and forward on macOS (⌘ [ and ⌘ ]).
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (pressed) return;
-          stepSelected(forward);
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (!matchesShortcut(e, SHORTCUTS.group)) return;
-          if (isTextField(e.target)) return;
-          // Even with nothing to group: the browser would find in the page.
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (keysBusy() || pressed || e.repeat) return;
-          if (selected.size) groupSelected();
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (!matchesShortcut(e, SHORTCUTS.ungroup)) return;
-          if (isTextField(e.target)) return;
-          // Even with nothing to ungroup: the browser would find the
-          // previous match.
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (keysBusy() || pressed || e.repeat) return;
-          ungroupSelected();
-        },
-        { signal: listeners.signal },
-      );
-      // As in Figma: Enter selects the children of each selected group in
-      // its place; Shift Enter selects the group each selected item is
-      // in. Other selected items stay selected.
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          const toParent = matchesShortcut(e, SHORTCUTS.selectParent);
-          if (!toParent && !matchesShortcut(e, SHORTCUTS.selectChildren)) {
-            return;
-          }
-          // Not an Enter a menu took.
-          if (e.defaultPrevented || isTextField(e.target)) return;
-          if (keysBusy() || pressed) return;
-          const units = [...selectionIds()];
-          if (toParent) {
-            if (units.every((id) => parentOf(id) === null)) return;
-            selectItems(outermost(units.map((id) => parentOf(id) ?? id)));
-          } else {
-            if (!units.some((id) => groups.has(id))) return;
-            const children = childrenOf(images, groups);
-            selectItems(
-              units.flatMap((id) =>
-                groups.has(id) ? (children.get(id) ?? []) : [id],
-              ),
-            );
-          }
-          e.preventDefault();
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          const tight = matchesShortcut(e, SHORTCUTS.arrangeTight);
-          if (!tight && !matchesShortcut(e, SHORTCUTS.arrange)) return;
-          if (isTextField(e.target)) return;
-          // Even with nothing to arrange: the browser would print the page.
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (keysBusy() || pressed || e.repeat) return;
-          arrangeSelected(tight);
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (!matchesShortcut(e, SHORTCUTS.layoutGroup)) return;
-          if (isTextField(e.target)) return;
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (keysBusy() || pressed || e.repeat) return;
-          layoutSelected();
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (!matchesShortcut(e, SHORTCUTS.matchHeight)) return;
-          if (isTextField(e.target) || keysBusy()) return;
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (pressed || e.repeat) return;
-          matchHeightSelected(pointer);
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (!matchesShortcut(e, SHORTCUTS.togglePlayback)) return;
-          if (isTextField(e.target) || keysBusy() || e.repeat) return;
-          const targets = selectedPlayable();
-          if (!targets.length) return;
-          e.preventDefault();
-          // Plays them all unless all are playing, like grayscale.
-          setPlaying(targets.some((image) => !image.isPlaying));
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (!matchesShortcut(e, SHORTCUTS.toggleMute)) return;
-          if (isTextField(e.target) || keysBusy() || e.repeat) return;
-          const targets = [...selected].filter(
-            (image) =>
-              image instanceof BoardImage && image.asset.kind === "video",
-          ) as BoardImage[];
-          if (!targets.length) return;
-          e.preventDefault();
-          // Turns the sound on for all unless all have it, like grayscale.
-          setMuted(targets.every((image) => !image.muted));
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          const delta = matchesShortcut(e, SHORTCUTS.previousFrame)
-            ? -1
-            : matchesShortcut(e, SHORTCUTS.nextFrame)
-              ? 1
-              : 0;
-          if (!delta || isTextField(e.target) || keysBusy()) return;
-          if (!selectedPlayable().length) return;
-          e.preventDefault();
-          // Held down, it keeps stepping.
-          stepFrame(delta);
-        },
-        { signal: listeners.signal },
-      );
-      const {
-        copySelected,
-        placeClones,
-        pasteClipboard,
-        pasteFromSystem,
-        duplicateSelected,
-      } = setupClipboard(ctx, addAsset, assetOf, keysBusy, () => pointer);
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          const isCopy = matchesShortcut(e, SHORTCUTS.copy);
-          const isCut = matchesShortcut(e, SHORTCUTS.cut);
-          if (!isCopy && !isCut) return;
-          // Text fields keep their own clipboard.
-          if (isTextField(e.target) || keysBusy()) return;
-          // Nothing to do: leave the key to the browser.
-          if (!selected.size) return;
-          e.preventDefault();
-          // A drag in progress would commit over cut, like undo.
-          if (pressed && isCut) return;
-          copySelected();
-          if (isCut) removeSelected();
-        },
-        { signal: listeners.signal },
-      );
-      // Ctrl/⌘ V is handled on the paste event, not keydown, since only it
-      // reads the system clipboard without asking. Canceling the keydown
-      // would cancel it.
-      window.addEventListener(
-        "paste",
-        (e) => {
-          // Text fields keep their own clipboard.
-          if (isTextField(e.target) || keysBusy()) return;
-          const files = [...(e.clipboardData?.files ?? [])].filter((file) =>
-            isMediaType(file.type),
-          );
-          const text = e.clipboardData?.getData("text/plain") ?? "";
-          if (pasteClipboard(files, text, pointer)) e.preventDefault();
-        },
-        { signal: listeners.signal },
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (!matchesShortcut(e, SHORTCUTS.duplicate)) return;
-          if (isTextField(e.target)) return;
-          // Even with nothing to duplicate: the browser would bookmark the
-          // page.
-          e.preventDefault();
-          // A drag in progress would commit over it, like undo.
-          if (keysBusy() || pressed || !selected.size) return;
-          duplicateSelected();
-        },
-        { signal: listeners.signal },
-      );
+      const { copySelected, placeClones, pasteFromSystem, duplicateSelected } =
+        clipboard;
       edit = {
         copy: () => {
           if (selected.size) copySelected();
@@ -1110,23 +809,26 @@ export function mountBoardCanvas(
         layout: layoutSelected,
         reset: style.resetSelected,
       };
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          // Figma's zoom keys: zoom to 100%, fit every image, fit the
-          // selection. Text fields keep the keys that type a character.
-          if (isTextField(e.target) && !e.ctrlKey && !e.metaKey) return;
-          if (matchesShortcut(e, SHORTCUTS.zoomTo100)) {
-            zoomCenter(() => 1);
-          } else if (matchesShortcut(e, SHORTCUTS.zoomToFit)) {
-            fitAll();
-          } else if (matchesShortcut(e, SHORTCUTS.zoomToSelection)) {
-            fitSelection();
-          } else return;
-          updateHover();
-          e.preventDefault();
+      setupKeys(
+        ctx,
+        keysBusy,
+        () => textTool!.isEditing(),
+        () => pointer,
+        {
+          undo,
+          redo,
+          zoomCenter,
+          fitAll,
+          fitSelection,
+          selectAll,
+          selectItems,
+          outermost,
         },
-        { signal: listeners.signal },
+        structure,
+        arrange,
+        style,
+        clipboard,
+        playback,
       );
       let reportedPercent = Math.round(zoomOf(world) * 100);
       let reportedSelection = new Set<BoardItem>();

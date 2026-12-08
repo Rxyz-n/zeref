@@ -254,3 +254,5 @@ export function setupArrangeCommands(
     },
   };
 }
+
+export type ArrangeCommands = ReturnType<typeof setupArrangeCommands>;

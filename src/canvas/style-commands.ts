@@ -155,3 +155,5 @@ export function setupStyleCommands(ctx: BoardContext) {
     },
   };
 }
+
+export type StyleCommands = ReturnType<typeof setupStyleCommands>;
