@@ -5,13 +5,12 @@ import { Application, Container, Graphics } from "pixi.js";
 import "pixi.js/unsafe-eval";
 
 import { isMediaType, isTextField } from "@/lib/dom";
-import { AppError, isQuotaError } from "@/lib/error";
 import { DEFAULT_GRID } from "@/lib/grid";
 import { matchesShortcut, SHORTCUTS } from "@/lib/shortcuts";
 import { loadAsset } from "@/storage/assets";
-import { boardDownscaleImages } from "@/storage/board-doc";
 import { holdRefs } from "@/storage/cleanup";
 
+import { setupAddImages } from "./add-images";
 import { setupArrangeCommands } from "./arrange-commands";
 import { setupAutoPan } from "./auto-pan";
 import { setupBars } from "./bars";
@@ -24,7 +23,7 @@ import { setupClipboard } from "./clipboard";
 import { setupCrop } from "./crop";
 import { updateImages } from "./culling";
 import type { Point } from "./geometry";
-import { drawGrid, snapBox, type GridSnap } from "./grid";
+import { drawGrid, type GridSnap } from "./grid";
 import { createGroupLayers } from "./group-layers";
 import {
   ancestorsOf,
@@ -40,7 +39,6 @@ import {
 } from "./groups";
 import { createHistory } from "./history";
 import { VARIANT_SIDE, type ImageAsset } from "./image-asset";
-import { importAsset } from "./import-asset";
 import { createItemTween, type ItemPose } from "./item-tween";
 import { setupLayoutGroups } from "./layout-group";
 import { createLayouts } from "./layout-groups";
@@ -79,14 +77,6 @@ export type {
   TextStyle,
 } from "./types";
 
-// Files `addImages` decodes at once. Each holds a full-size bitmap while it
-// decodes (a 6000 × 4000 photo is ~96 MB), so one at a time on phones.
-const ADD_CONCURRENCY = matchMedia("(pointer: coarse)").matches
-  ? 1
-  : Math.min(
-      4,
-      Math.max(2, Math.floor((navigator.hardwareConcurrency || 4) / 2)),
-    );
 // Opacity of images still being added.
 const PENDING_ALPHA = 0.5;
 
@@ -446,6 +436,17 @@ export function mountBoardCanvas(
     updateHover: () => updateHover(),
     requestRender,
   };
+  const addImages = setupAddImages(
+    ctx,
+    board.doc,
+    pending,
+    pendingLayer,
+    addAsset,
+    whenReleased,
+    () => disposed,
+    () => grayscale,
+    () => getMaxTextureSide(app),
+  );
 
   void app
     .init({
@@ -1375,111 +1376,7 @@ export function mountBoardCanvas(
     zoomTo100: () => zoomCenter(() => 1),
     fitToScreen: fitAll,
     fitSelection,
-    addImages: async (files, at, onFileStart, onFileDone, signal) => {
-      if (!ready) return 0;
-      const maxTextureSide = getMaxTextureSide(app);
-      const downscale = boardDownscaleImages(board.doc);
-      // Where the images go, fixed now: the view may move while they decode.
-      const rect = host.getBoundingClientRect();
-      const screenX = at ? at.x - rect.left : app.screen.width / 2;
-      const screenY = at ? at.y - rect.top : app.screen.height / 2;
-      const center = {
-        x: (screenX - world.x) / world.scale.x,
-        y: (screenY - world.y) / world.scale.y,
-      };
-      // This batch's images, in the order they got ready.
-      const added: BoardImage[] = [];
-      // Set when the batch stops early: storage full, or cancelled.
-      let stopped = signal?.aborted ?? false;
-      // Set once the batch ends; files still decoding then are dropped.
-      let ended = false;
-      const stop = () => (stopped = true);
-      signal?.addEventListener("abort", stop);
-      let next = 0;
-      // Takes the next file until none is left. A few run at once, so one
-      // slow file doesn't hold up the rest.
-      const work = async () => {
-        while (!stopped && !disposed && next < files.length) {
-          const i = next++;
-          const file = files[i];
-          onFileStart?.(i);
-          let image: BoardImage | undefined;
-          try {
-            const asset = await importAsset(file, maxTextureSide, downscale);
-            addAsset(asset);
-            image = new BoardImage(
-              asset,
-              // The file name without its extension.
-              file.name.replace(/\.[^.]*$/, ""),
-            );
-            await image.init();
-          } catch (error) {
-            image?.destroy();
-            if (ended || disposed) return;
-            const full = isQuotaError(error);
-            if (full) stopped = true;
-            onFileDone?.(
-              i,
-              false,
-              full
-                ? new AppError("quotaExceeded", 0, { cause: error })
-                : error instanceof AppError
-                  ? error
-                  : undefined,
-            );
-            continue;
-          }
-          if (ended || disposed) {
-            image.destroy();
-            return;
-          }
-          // Centered on the point, snapped to the grid when snap is on, and
-          // above the images ready before it.
-          image.x = center.x;
-          image.y = center.y;
-          if (grid.snap) {
-            const shift = snapBox(image.bounds(), grid.size);
-            image.x += shift.x;
-            image.y += shift.y;
-          }
-          pendingLayer.addChild(image.view);
-          pending.push(image);
-          added.push(image);
-          onFileDone?.(i, true);
-          // It may now hide the hovered image.
-          updateHover();
-          requestRender();
-        }
-      };
-      const workers = Promise.all(
-        Array.from({ length: Math.min(ADD_CONCURRENCY, files.length) }, work),
-      );
-      // Cancelling ends the batch at once, without waiting for the files
-      // still decoding.
-      await new Promise<void>((resolve) => {
-        void workers.then(() => resolve());
-        signal?.addEventListener("abort", () => resolve());
-      });
-      signal?.removeEventListener("abort", stop);
-      // A drag in progress would be recorded halfway into the batch's step.
-      await whenReleased();
-      ended = true;
-      // `destroy` has freed them.
-      if (disposed) return 0;
-      for (const image of added) {
-        pending.splice(pending.indexOf(image), 1);
-        image.grayscale = grayscale;
-        world.addChild(image.view);
-        images.push(image);
-      }
-      if (!added.length) return 0;
-      // One undo step for the whole batch.
-      itemTween.finish();
-      history.commit(added);
-      updateHover();
-      requestRender();
-      return added.length;
-    },
+    addImages: async (...args) => (ready ? addImages(...args) : 0),
     undo,
     redo,
     selectAll: (type) => selectAll(type),
