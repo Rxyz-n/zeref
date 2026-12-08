@@ -10,7 +10,7 @@ import {
 
 import { BoardImage } from "./board-image";
 import type { BoardItem } from "./board-item";
-import { BoardText } from "./board-text";
+import { BoardText, TEXT_BACKGROUND } from "./board-text";
 import {
   childrenOf,
   NO_STYLE,
@@ -333,6 +333,9 @@ export function createHistory(
       fontSize: fields.fontSize,
       color: fields.color,
       background: fields.background ?? null,
+      // Boards from before it was kept: the background's, or the default.
+      backgroundColor:
+        fields.backgroundColor ?? fields.background ?? TEXT_BACKGROUND,
       align: fields.align,
       verticalAlign: fields.verticalAlign,
     });

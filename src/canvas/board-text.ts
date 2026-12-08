@@ -54,6 +54,8 @@ export class BoardText extends BoardItem {
   color = TEXT_COLOR;
   // "#rrggbb", or null for none.
   background: string | null = null;
+  // "#rrggbb" the background takes when turned on, kept while it is off.
+  backgroundColor = TEXT_BACKGROUND;
   align: TextAlign = "left";
   verticalAlign: TextVerticalAlign = "top";
   // Hides the letters while a textarea edits them.
@@ -99,6 +101,7 @@ export class BoardText extends BoardItem {
     copy.resize = this.resize;
     copy.color = this.color;
     copy.background = this.background;
+    copy.backgroundColor = this.backgroundColor;
     copy.align = this.align;
     copy.verticalAlign = this.verticalAlign;
     return copy;

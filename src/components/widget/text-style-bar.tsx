@@ -12,11 +12,7 @@ import { TextWrapDisabled as IconWrapOff } from "pulsoicon-react/icons/text-wrap
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-import {
-  FONT_SIZE_MAX,
-  FONT_SIZE_MIN,
-  TEXT_BACKGROUND,
-} from "@/canvas/board-text";
+import { FONT_SIZE_MAX, FONT_SIZE_MIN } from "@/canvas/board-text";
 import { ColorInput } from "@/components/form/color-input";
 import { NumberField } from "@/components/form/number-field";
 import {
@@ -120,10 +116,14 @@ export function TextStyleBar() {
             <ColorInput
               key={id}
               aria-label={t("textStyle.backgroundColor")}
-              value={style.background ?? TEXT_BACKGROUND}
+              value={style.backgroundColor}
               // Picking a color turns a background that is off on.
               onValueChange={(background, merge) =>
-                canvas?.setTextStyle(id, { background }, merge)
+                canvas?.setTextStyle(
+                  id,
+                  { background, backgroundColor: background },
+                  merge,
+                )
               }
             />
           </div>
@@ -136,7 +136,8 @@ export function TextStyleBar() {
         aria-pressed={style.background !== null}
         onClick={() =>
           canvas?.setTextStyle(id, {
-            background: style.background === null ? TEXT_BACKGROUND : null,
+            background:
+              style.background === null ? style.backgroundColor : null,
           })
         }
       >

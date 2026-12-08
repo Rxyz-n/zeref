@@ -172,6 +172,7 @@ export function setupBars(
       fontSize: text.fontSize,
       color: text.color,
       background: text.background,
+      backgroundColor: text.backgroundColor,
       align: text.align,
       verticalAlign: text.verticalAlign,
       resize: text.resize,

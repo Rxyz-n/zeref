@@ -247,6 +247,8 @@ export interface TextStyle {
   color: string;
   // Null for none.
   background: string | null;
+  // Kept while the background is off.
+  backgroundColor: string;
   align: TextAlign;
   verticalAlign: TextVerticalAlign;
   resize: TextResize;

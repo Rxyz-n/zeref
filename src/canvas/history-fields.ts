@@ -48,6 +48,8 @@ export interface TextEdits extends BaseEdits {
   color: string;
   // Null for none.
   background: string | null;
+  // Kept while the background is off.
+  backgroundColor: string;
   align: TextAlign;
   verticalAlign: TextVerticalAlign;
 }
@@ -139,6 +141,7 @@ export const TEXT_KEYS = [
   "fontSize",
   "color",
   "background",
+  "backgroundColor",
   "align",
   "verticalAlign",
 ] as const;
@@ -187,6 +190,7 @@ export const editsOf = (item: BoardItem): EditState => {
     fontSize: item.fontSize,
     color: item.color,
     background: item.background,
+    backgroundColor: item.backgroundColor,
     align: item.align,
     verticalAlign: item.verticalAlign,
   };
