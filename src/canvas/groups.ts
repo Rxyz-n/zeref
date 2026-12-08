@@ -79,7 +79,8 @@ export const isStyled = (style: GroupStyle) =>
 
 // Rows of a layout group. Its children run in z-order, topmost first, left
 // to right; a child starts a new row once the row's children plus `wrapGap`
-// after each would pass `rowWidth`, and the children are placed `gapX`
+// after each would pass `rowWidth`, or the widest child when that is wider
+// (see flowRows), and the children are placed `gapX`
 // apart in a row, and rows `gapY` apart. Changing a gap alone keeps
 // `wrapGap`, so the rows stay; a resize sets it to `gapX`.
 export interface GroupLayout {

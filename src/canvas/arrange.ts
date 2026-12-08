@@ -24,8 +24,9 @@ export interface Size {
 
 // Rows of boxes in the given order, each filled left to right. A box starts
 // a new row once the row's boxes plus `wrapGap` after each would pass
-// `rowWidth`; boxes are then placed `gapX` apart in a row, and rows `gapY`
-// apart. With `gridSize`, every
+// `rowWidth`, or the widest box when that is wider, so rows fill the frame
+// it widens (a text grown past the row width); boxes are then placed
+// `gapX` apart in a row, and rows `gapY` apart. With `gridSize`, every
 // length is rounded up to whole cells, so each box starts on a grid line.
 // Returns each box's top-left from the layout's, its row, the layout's size,
 // and the smallest row width past `rowWidth` that would pull a box up a row
@@ -40,6 +41,7 @@ export function flowRows(
 ) {
   const cells = (length: number) =>
     gridSize ? Math.ceil(length / gridSize) * gridSize : length;
+  rowWidth = sizes.reduce((most, size) => Math.max(most, size.width), rowWidth);
   const at: { x: number; y: number; row: number }[] = [];
   let x = 0;
   // Where the next box would start, by `wrapGap`.
