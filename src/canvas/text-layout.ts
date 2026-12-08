@@ -192,11 +192,31 @@ export function baseline(fontSize: number) {
 // so text drawn before lays out again. Pixi caches each font's metrics too.
 let fontLoads = 0;
 export const fontEpoch = () => fontLoads;
-document.fonts.addEventListener("loadingdone", () => {
+function fontsChanged() {
   fontLoads++;
   // A context keeps the font it resolved when `font` was set.
   context = null;
   pieceWidths.clear();
   baselines.clear();
   CanvasTextMetrics.clearMetrics();
-});
+}
+document.fonts.addEventListener("loadingdone", fontsChanged);
+
+// Whether the font files `text` needs have loaded: the browser loads each
+// part of a font (Vietnamese, Cyrillic, Japanese…) once a page uses it, and
+// measures with a fallback font until then.
+export const fontsLoaded = (fontSize: number, text: string) =>
+  document.fonts.check(textFont(fontSize), text);
+
+// Loads the font files `text` needs; resolves once it measures with them.
+export async function loadFonts(fontSize: number, text: string) {
+  if (fontsLoaded(fontSize, text)) return;
+  try {
+    await document.fonts.load(textFont(fontSize), text);
+  } catch {
+    // Measured with the fallback font.
+    return;
+  }
+  // The set's `loadingdone` may come after this resolves.
+  fontsChanged();
+}

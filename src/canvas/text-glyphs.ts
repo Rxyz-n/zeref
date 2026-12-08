@@ -190,7 +190,8 @@ export function shapeLine(line: string, fontSize: number, gray: boolean) {
   const glyphs: PlacedGlyph[] = [];
   let x = 0;
   let run = "";
-  let runFace: Face | null = null;
+  // Not narrowed to null: `flush` and the loop below set it.
+  let runFace = null as Face | null;
   const flush = () => {
     const font = runFace?.font;
     if (run && font) {
@@ -243,7 +244,7 @@ export function shapeLine(line: string, fontSize: number, gray: boolean) {
     for (const char of chars) {
       const codePoint = char.codePointAt(0)!;
       // Marks stay with the letter they sit on when its face has them.
-      const face =
+      const face: Face | null =
         MARK.test(char) && runFace?.font?.hasGlyphForCodePoint(codePoint)
           ? runFace
           : faceFor(codePoint)!;

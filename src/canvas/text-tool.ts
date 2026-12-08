@@ -15,7 +15,12 @@ import type { Point } from "./geometry";
 import { grayscaleColor } from "./grayscale";
 import { snapBox, snapToGrid, type GridSnap } from "./grid";
 import { hitTest, SELECTION_COLOR } from "./selection";
-import { LINE_HEIGHT, TEXT_FONT_FAMILY } from "./text-layout";
+import {
+  fontsLoaded,
+  LINE_HEIGHT,
+  loadFonts,
+  TEXT_FONT_FAMILY,
+} from "./text-layout";
 import { zoomOf } from "./viewport";
 
 // Screen px a press may move and still count as a click, not a drag.
@@ -270,9 +275,18 @@ export function setupTextTool(
       // Never recorded: nothing to undo.
       if (isNew) text.destroy();
       else deps.commit();
-    } else {
+    } else if (fontsLoaded(text.fontSize, text.text)) {
       text.fit();
       deps.commit();
+    } else {
+      // Recorded once its letters measure in their fonts, so the frame
+      // saved fits them. Edited again by then, that edit records it.
+      void loadFonts(text.fontSize, text.text).then(() => {
+        if (editing?.text === text) return;
+        text.fit();
+        deps.commit();
+        deps.requestRender();
+      });
     }
     deps.requestRender();
   };
@@ -306,6 +320,13 @@ export function setupTextTool(
       text.text = textarea.value;
       text.fit();
       deps.requestRender();
+      // Measured with a fallback font until new letters' fonts load.
+      if (fontsLoaded(text.fontSize, text.text)) return;
+      void loadFonts(text.fontSize, text.text).then(() => {
+        if (editing?.text !== text) return;
+        text.fit();
+        deps.requestRender();
+      });
     });
     textarea.addEventListener("keydown", (e) => {
       // Escape ends what an input method is composing, not the editing.
