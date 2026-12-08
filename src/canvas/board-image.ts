@@ -334,18 +334,22 @@ export class BoardImage extends BoardItem {
   }
 
   // Plays an animated image or a video from where it paused or stopped;
-  // `onFrame` runs on each new frame. Does nothing on still images.
-  play(onFrame: () => void) {
-    if (this.asset.kind === "video") this.videoPlayerFor(onFrame)?.play();
-    else this.playerFor(onFrame)?.play();
+  // `onFrame` runs on each new frame. `maxTextureSide`: the GPU's texture
+  // limit, which a video is scaled down to. Does nothing on still images.
+  play(onFrame: () => void, maxTextureSide: number) {
+    if (this.asset.kind === "video") {
+      this.videoPlayerFor(onFrame, maxTextureSide)?.play();
+    } else this.playerFor(onFrame)?.play();
   }
 
   // Animated images: pauses and shows the frame `delta` frames on, wrapping
-  // around. Videos: seeks `delta` × 5 seconds on, playing or not. `onFrame`
-  // as in `play`. Does nothing on still images.
-  step(delta: number, onFrame: () => void) {
-    if (this.asset.kind === "video") this.videoPlayerFor(onFrame)?.skip(delta);
-    else this.playerFor(onFrame)?.step(delta);
+  // around. Videos: seeks `delta` × 5 seconds on, playing or not.
+  // `onFrame` and `maxTextureSide` as in `play`. Does nothing on still
+  // images.
+  step(delta: number, onFrame: () => void, maxTextureSide: number) {
+    if (this.asset.kind === "video") {
+      this.videoPlayerFor(onFrame, maxTextureSide)?.skip(delta);
+    } else this.playerFor(onFrame)?.step(delta);
   }
 
   // Pauses an animated image and shows frame `index`; `onFrame` as in
@@ -354,9 +358,10 @@ export class BoardImage extends BoardItem {
     this.playerFor(onFrame)?.seek(index);
   }
 
-  // Videos: seeks to `seconds`, playing or not; `onFrame` as in `play`.
-  seekTime(seconds: number, onFrame: () => void) {
-    this.videoPlayerFor(onFrame)?.seekTime(seconds);
+  // Videos: seeks to `seconds`, playing or not; `onFrame` and
+  // `maxTextureSide` as in `play`.
+  seekTime(seconds: number, onFrame: () => void, maxTextureSide: number) {
+    this.videoPlayerFor(onFrame, maxTextureSide)?.seekTime(seconds);
   }
 
   // The animated image's player, made on first use; null on other items.
@@ -374,13 +379,14 @@ export class BoardImage extends BoardItem {
   }
 
   // The video's player, made on first use; null on other items.
-  private videoPlayerFor(onFrame: () => void) {
+  private videoPlayerFor(onFrame: () => void, maxTextureSide: number) {
     const { original, kind, duration } = this.asset;
     if (!original || kind !== "video" || this.destroyed) return null;
     this.videoPlayer ??= new VideoPlayer(
       original,
       duration,
       this.position,
+      maxTextureSide,
       this,
       onFrame,
     );

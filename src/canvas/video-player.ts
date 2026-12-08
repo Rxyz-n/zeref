@@ -12,11 +12,14 @@ interface VideoSettings {
 
 // Plays a video into a texture through a <video> kept out of the DOM. Not
 // Pixi's VideoSource: it updates on Ticker.shared, and the board only
-// renders when asked to.
+// renders when asked to. A video larger than the GPU's texture limit goes
+// through a canvas scaled down to it, drawn on every frame.
 export class VideoPlayer {
   // The frame shown; null until the video has one.
   texture: Texture | null = null;
   private readonly video = document.createElement("video");
+  // The scaled-down copy uploaded instead of `video`; null when it fits.
+  private canvas: HTMLCanvasElement | null = null;
   private readonly url: string;
   // Length as found on upload, in seconds; for while the video doesn't know.
   private readonly knownDuration: number | undefined;
@@ -38,11 +41,13 @@ export class VideoPlayer {
 
   // `onFrame` runs when `texture` shows a new frame, and when playing stops
   // on its own. `duration`: the length found on upload. `start`: the time of
-  // the frame the board shows still, to go on from.
+  // the frame the board shows still, to go on from. `maxSide`: the GPU's
+  // texture limit.
   constructor(
     source: Blob,
     duration: number | undefined,
     start: number,
+    maxSide: number,
     settings: VideoSettings,
     onFrame: () => void,
   ) {
@@ -59,10 +64,18 @@ export class VideoPlayer {
     video.addEventListener(
       "loadeddata",
       () => {
+        const { videoWidth, videoHeight } = video;
+        const scale = maxSide / Math.max(videoWidth, videoHeight);
+        if (scale < 1) {
+          this.canvas = document.createElement("canvas");
+          this.canvas.width = Math.max(1, Math.floor(videoWidth * scale));
+          this.canvas.height = Math.max(1, Math.floor(videoHeight * scale));
+          this.drawFrame();
+        }
         this.texture = new Texture({
           // Mipmaps keep the texture smooth when drawn smaller than its size.
           source: new ImageSource({
-            resource: video,
+            resource: this.canvas ?? video,
             autoGenerateMipmaps: true,
           }),
         });
@@ -141,9 +154,9 @@ export class VideoPlayer {
     this.nextSeek();
   }
 
-  // A copy of the frame in `texture`; only once there is one.
+  // A copy of the frame in `texture`, at its size; only once there is one.
   snapshot() {
-    return createImageBitmap(this.video);
+    return createImageBitmap(this.canvas ?? this.video);
   }
 
   destroy() {
@@ -225,9 +238,19 @@ export class VideoPlayer {
   // Uploads the video's current frame.
   private showFrame() {
     if (!this.texture) return;
+    this.drawFrame();
     this.texture.source.update();
     if (this.playing) this.applySettings();
     this.onFrame();
+  }
+
+  // Copies the video's current frame into `canvas`, when there is one.
+  private drawFrame() {
+    const { canvas } = this;
+    if (!canvas) return;
+    canvas
+      .getContext("2d")!
+      .drawImage(this.video, 0, 0, canvas.width, canvas.height);
   }
 
   private cancelFrame() {

@@ -15,19 +15,16 @@ export function createPlayback(
     [...selected].filter(
       (image) => image instanceof BoardImage && image.asset.kind === "animated",
     ) as BoardImage[];
-  // Animated images and videos. For now a video larger than the GPU's
-  // texture limit only shows its still frame: it couldn't be uploaded.
+  // Animated images and videos.
   const isPlayable = (image: BoardItem): image is BoardImage =>
     image instanceof BoardImage &&
     !image.isPending &&
-    (image.asset.kind === "animated" ||
-      (image.asset.kind === "video" &&
-        Math.max(image.asset.width, image.asset.height) <= maxTextureSide()));
+    (image.asset.kind === "animated" || image.asset.kind === "video");
   const selectedPlayable = () => [...selected].filter(isPlayable);
   const setPlaying = (play: boolean) => {
     for (const image of selectedPlayable()) {
       if (play) {
-        image.play(requestRender);
+        image.play(requestRender, maxTextureSide());
         playing.add(image);
       } else image.pause();
     }
@@ -48,7 +45,7 @@ export function createPlayback(
   };
   const stepFrame = (delta: number) => {
     for (const image of selectedPlayable()) {
-      image.step(delta, requestRender);
+      image.step(delta, requestRender, maxTextureSide());
       playing.add(image);
     }
     requestRender();
@@ -63,7 +60,7 @@ export function createPlayback(
   const seekTime = (seconds: number) => {
     for (const image of selectedPlayable()) {
       if (image.asset.kind !== "video") continue;
-      image.seekTime(seconds, requestRender);
+      image.seekTime(seconds, requestRender, maxTextureSide());
       playing.add(image);
     }
     requestRender();
