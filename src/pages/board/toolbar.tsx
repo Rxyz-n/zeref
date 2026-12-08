@@ -14,6 +14,7 @@ import { useBoardStore } from "@/stores/board";
 import { BoardMenu } from "../../components/widget/toolbar/board-menu";
 import { BoardNameInput } from "../../components/widget/toolbar/board-name-input";
 import { GridPopover } from "../../components/widget/toolbar/grid-popover";
+import { ShortcutsDialog } from "../../components/widget/toolbar/shortcuts-dialog";
 import { ToolbarButton } from "../../components/widget/toolbar/toolbar-button";
 import { ZoomInput } from "../../components/widget/toolbar/zoom-input";
 
@@ -100,6 +101,8 @@ export function Toolbar({ onUploadFiles }: ToolbarProps) {
         <IconGrayscale animated={false} solid={grayscale} />
       </ToolbarButton>
       <GridPopover />
+      <Separator orientation="vertical" className="mx-1 h-4 self-center" />
+      <ShortcutsDialog />
     </div>
   );
 }

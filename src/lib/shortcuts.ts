@@ -103,6 +103,8 @@ export const SHORTCUTS = {
   // As in Photoshop.
   toggleGrid: { keys: ["Quote"], mod: true, text: "'" },
   toggleSnap: { keys: ["Semicolon"], mod: true, shift: true, text: ";" },
+  // By character: "?" sits on a different key on each layout.
+  shortcutsPanel: { keys: ["?"], shift: "any", text: "?" },
 } satisfies Record<string, Shortcut | Shortcut[]>;
 
 export function matchesShortcut(
