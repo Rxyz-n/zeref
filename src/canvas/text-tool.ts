@@ -113,8 +113,10 @@ export interface TextToolDeps {
   // Side of the transform frame under the screen point, from its top
   // clockwise, or null.
   edgeAt: (point: Point) => number | null;
-  // Records the board's changes as one undo step.
-  commit: () => void;
+  // Records the board's changes as one undo step; false with none.
+  commit: () => boolean;
+  // Fits the text again once its fonts load, right after its step.
+  fitOnceFontsLoad: (text: BoardText) => void;
   // Adds or takes off an item not yet committed, in z-order on top.
   add: (item: BoardItem) => void;
   remove: (item: BoardItem) => void;
@@ -293,18 +295,9 @@ export function setupTextTool(
       // Never recorded: nothing to undo.
       if (isNew) text.destroy();
       else deps.commit();
-    } else if (fontsLoaded(text.fontSize, text, text.text)) {
-      text.fit();
-      deps.commit();
     } else {
-      // Recorded once its letters measure in their fonts, so the frame
-      // saved fits them. Edited again by then, that edit records it.
-      void loadFonts(text.fontSize, text, text.text).then(() => {
-        if (editing?.text === text) return;
-        text.fit();
-        deps.commit();
-        deps.requestRender();
-      });
+      text.fit();
+      if (deps.commit()) deps.fitOnceFontsLoad(text);
     }
     deps.requestRender();
   };

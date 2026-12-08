@@ -677,6 +677,7 @@ export function mountBoardCanvas(
           isSpaceDown: panZoom.isSpaceDown,
           edgeAt: transform.edgeAt,
           commit: () => history.commit(),
+          fitOnceFontsLoad: (text) => style.fitOnceFontsLoad(text),
           add: (item) => {
             images.push(item);
             world.addChild(item.view);
@@ -765,7 +766,7 @@ export function mountBoardCanvas(
         layoutSelected,
         matchHeightSelected,
       } = arrange;
-      const style = setupStyleCommands(ctx);
+      const style = setupStyleCommands(ctx, () => textTool!.isEditing());
       endRuns = () => {
         style.endRun();
         arrange.endRun();

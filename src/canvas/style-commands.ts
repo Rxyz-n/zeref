@@ -20,7 +20,11 @@ const OPACITY_TYPING_MS = 500;
 
 // Commands on the look of the selection and of groups: opacity, names,
 // group and text styles, and reset.
-export function setupStyleCommands(ctx: BoardContext) {
+export function setupStyleCommands(
+  ctx: BoardContext,
+  // Whether text is being edited.
+  isEditingText: () => boolean,
+) {
   const { images, groups, selected, history, layouts, selectionIds } = ctx;
   // Last opacity digit, while a second one may still follow: when, on which
   // images and groups, and whether it added an undo step for the second to
@@ -34,6 +38,26 @@ export function setupStyleCommands(ctx: BoardContext) {
   // Group and fields of the last merged style change, so the next one
   // folds into its undo step.
   let styleRun: string | null = null;
+  // Marks the last step while a text it recorded waits for its fonts.
+  let refitting: object | null = null;
+  // Fits `text` again once the fonts of its letters load, if they have
+  // not: until then it measures in a fallback font. Call right after its
+  // step is recorded. The new frame folds into that step if nothing came
+  // after it and nothing is under way; otherwise the next step records it.
+  const fitOnceFontsLoad = (text: BoardText) => {
+    if (fontsLoaded(text.fontSize, text, text.text)) return;
+    const step = (refitting = {});
+    void loadFonts(text.fontSize, text, text.text).then(() => {
+      if (!images.includes(text)) return;
+      text.fit();
+      ctx.requestRender();
+      if (refitting !== step || ctx.isPressed() || isEditingText()) return;
+      // Still the run it was.
+      const run = styleRun;
+      history.amend();
+      styleRun = run;
+    });
+  };
   // Sets the selection's opacity from the digit key typed at `time`: 1 to
   // 9 for 10% to 90%, 0 for 100%, or two digits in a row for a percent.
   const typeOpacity = (digit: number, time: number) => {
@@ -128,24 +152,18 @@ export function setupStyleCommands(ctx: BoardContext) {
     // New text takes the size last picked.
     if (patch.fontSize) saveTextFontSize(text.fontSize);
     text.fit();
-    // Bold or italic may need font files: fitted again once its letters
-    // measure in them, and recorded then, so the frame saved fits them.
-    if (!fontsLoaded(text.fontSize, text, text.text)) {
-      void loadFonts(text.fontSize, text, text.text).then(() => {
-        if (!images.includes(text)) return;
-        text.fit();
-        ctx.requestRender();
-        if (!text.editing) history.commit();
-      });
+    // Text being edited records it with its letters once editing ends.
+    if (text.editing) {
+      fitOnceFontsLoad(text);
       return;
     }
-    // Text being edited records it with its letters once editing ends.
-    if (text.editing) return;
     const run = `${id} ${Object.keys(patch).sort()}`;
     if (merge && run === styleRun) {
       if (!history.amend()) return;
     } else if (!history.commit()) return;
     styleRun = run;
+    // Bold or italic may need font files.
+    fitOnceFontsLoad(text);
   };
   const resetSelected = () => {
     if (!selected.size) return;
@@ -163,11 +181,13 @@ export function setupStyleCommands(ctx: BoardContext) {
     renameGroup,
     setGroupStyle,
     setTextStyle,
+    fitOnceFontsLoad,
     resetSelected,
     // Ends the two-digit typing and the run of style changes.
     endRun: () => {
       opacityDigit = null;
       styleRun = null;
+      refitting = null;
     },
   };
 }
