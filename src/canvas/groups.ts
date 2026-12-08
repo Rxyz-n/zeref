@@ -339,8 +339,8 @@ export function reorderInParents(
 
 // Effective parents of the doc's items: a parent that is missing, or not a
 // group, is the root; so is one group of each cycle (the lowest id, so
-// every tab picks the same), which two tabs can make by each moving a group
-// into the other.
+// every device picks the same), which merging two devices' edits can make
+// when each moved a group into the other.
 export function resolveParents(
   entries: { id: string; isGroup: boolean; parentId: string | null }[],
 ) {

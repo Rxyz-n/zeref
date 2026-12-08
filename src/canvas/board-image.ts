@@ -508,7 +508,7 @@ export class BoardImage {
   }
 
   // Where the still frame shown was stopped, once its variants are stored:
-  // the position to save, which other tabs and later visits can show.
+  // the position to save, which later visits can show.
   // Pending: the one saved, which `showStill` noted.
   get stillPosition() {
     return this.pending ? this.position : this.still;
@@ -660,8 +660,8 @@ export class BoardImage {
     }
   }
 
-  // Shows the stored still frame at `position`, as saved by another tab or
-  // an earlier visit; the first frame when it isn't stored. Playing goes on
+  // Shows the stored still frame at `position`, as saved by an earlier
+  // visit; the first frame when it isn't stored. Playing goes on
   // from there. Does nothing while a player is set. A pending image only
   // notes it, for `setAsset`.
   async showStill(position: number) {

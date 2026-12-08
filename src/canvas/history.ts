@@ -64,7 +64,7 @@ interface SettingsState {
 }
 
 // An item in the board's Y.Doc: a Y.Map with a key per field, so edits of
-// different fields in two tabs both keep.
+// different fields on two devices both keep once boards sync.
 interface ItemFields extends EditState, SettingsState {
   type: ItemType;
   assetId: string;
@@ -164,9 +164,8 @@ const sameValue = (a: unknown, b: unknown) =>
 // Undo and redo of board item changes, kept in the board's Y.Doc: the doc
 // holds the items, the canvas's images show them. Commits write what
 // changed on the images since the last commit or sync; undo, redo and
-// changes from other tabs come back through `sync`, which updates the
-// images from the doc. Undo only undoes this tab's changes. Selection alone
-// is not a step. `onChange` fires after every commit, undo, redo and sync.
+// other changes to the doc come back through `sync`, which updates the
+// images from the doc. Selection alone is not a step. `onChange` fires after every commit, undo, redo and sync.
 export function createHistory(
   world: Container,
   // Shared with the canvas; changed in place on undo, redo and sync.
@@ -180,9 +179,9 @@ export function createHistory(
   // BoardImage.pending).
   assetOf: (assetId: string) => ImageAsset | "loading" | "missing",
   onChange: (canUndo: boolean, canRedo: boolean) => void,
-  // Fires when another tab changed the doc, or an asset `assetOf` was
-  // loading has loaded or turned out missing: `sync` brings the images up
-  // to date.
+  // Fires when the doc changed other than by a commit, undo or redo, or an
+  // asset `assetOf` was loading has loaded or turned out missing: `sync`
+  // brings the images up to date.
   onStale: () => void,
   // Fires when this tab moved an item off the still frame at `position`,
   // so its stored variants may be unused now.
@@ -191,9 +190,7 @@ export function createHistory(
   // left empty are dropped: lays out the layout groups again.
   beforeCommit: () => void,
   // Runs after undo and redo update the images: lays out the layout groups
-  // again where they are now. The doc may hold a mix of this tab's undone
-  // edits and other tabs' edits, such as a gap undone but children another
-  // tab moved since.
+  // again where they are now.
   afterRestore: () => void,
 ) {
   const items = boardItems(doc);
@@ -312,7 +309,7 @@ export function createHistory(
           continue;
         }
         const map = items.get(id);
-        // Deleted in another tab; the next sync takes it off.
+        // Gone from the doc; the next sync takes it off.
         if (!map) continue;
         if (docParents.get(id) !== parentId) map.set("parentId", parentId);
         if (before.name !== name) map.set("name", name);
@@ -353,7 +350,7 @@ export function createHistory(
           continue;
         }
         const map = items.get(id);
-        // Deleted in another tab; the next sync takes it off.
+        // Gone from the doc; the next sync takes it off.
         if (!map) continue;
         const before = current.edits.get(id)!;
         for (const key of EDIT_KEYS) {
@@ -645,7 +642,7 @@ export function createHistory(
 }
 
 // A group's rows from its doc fields; null for a plain group, or one whose
-// fields another tab left half written.
+// fields are half written.
 function layoutOf(fields: GroupFields): GroupLayout | null {
   const { gapX, gapY, rowWidth, wrapGap } = fields;
   if (

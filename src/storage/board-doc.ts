@@ -5,20 +5,15 @@ import { DEFAULT_GRID, type GridConfig } from "@/lib/grid";
 import { whenIdle } from "./cleanup";
 import { db } from "./db";
 
-// Origins of updates that are not this tab's own changes, so not written
-// or sent again.
+// Origin of the stored updates the doc is loaded from, so not written again.
 const LOADED = Symbol("loaded");
-const REMOTE = Symbol("remote");
-
-type Message =
-  // A change made in another tab.
-  | { type: "update"; update: Uint8Array }
-  // A tab that just opened the board asks for what it doesn't have.
-  | { type: "sync"; stateVector: Uint8Array };
+// Ms a tab opening a board waits for the tab that has it open to leave,
+// before taking the board from it.
+const LEAVE_TIMEOUT = 3000;
 
 export interface BoardDoc {
   doc: Y.Doc;
-  // Writes what is still pending, then stops syncing.
+  // Writes what is still pending, then lets another tab open the board.
   close(): Promise<void>;
 }
 
@@ -83,8 +78,8 @@ export type GridStyle = Pick<
   "size" | "majorEvery" | "color" | "opacity"
 >;
 
-// A settings key per field, so edits of different fields in two tabs both
-// keep.
+// A settings key per field, so edits of different fields on two devices
+// both keep once boards sync (see docs/TODO.md, "Cloud storage").
 const GRID_KEYS = {
   size: "gridSize",
   majorEvery: "gridMajorEvery",
@@ -135,45 +130,82 @@ export function boardDownscaleImages(doc: Y.Doc) {
   return boardSettings(doc).get(DOWNSCALE_IMAGES_KEY) === true;
 }
 
-// The board's name: kept in the doc, so it syncs. `BoardMeta.name` is a
-// copy for the home page, written with each change to the doc.
+// The board's name: kept in the doc, so it goes with the board.
+// `BoardMeta.name` is a copy for the home page, written with each change to
+// the doc.
 export function boardName(doc: Y.Doc) {
   return (
     (boardSettings(doc).get("name") as string | undefined) ?? DEFAULT_BOARD_NAME
   );
 }
 
+// Holds the lock of the board open in this tab, so no other tab opens it
+// meanwhile: a board is edited in one tab only (see docs/IN-PROGRESS.md,
+// "Mỗi board mở ở một tab"). Waits for the tab holding it to leave, then
+// takes it when that tab doesn't (frozen or hung). Resolves to the function
+// that releases it. `onLost` fires when another tab takes it.
+async function lockBoard(name: string, onLost: () => void) {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const take = (options: LockOptions) =>
+    new Promise<boolean>((resolve) => {
+      let granted = false;
+      navigator.locks
+        .request(name, options, () => {
+          granted = true;
+          resolve(true);
+          return held;
+        })
+        .catch(() => {
+          if (granted) onLost();
+          else resolve(false);
+        });
+    });
+  if (!(await take({ signal: AbortSignal.timeout(LEAVE_TIMEOUT) }))) {
+    await take({ steal: true });
+  }
+  return release;
+}
+
 // Opens the board's Y.Doc, or resolves to null when there is no such board.
-// Every change made on it is written to IndexedDB at once (changes coming
-// in while a write runs go in the next) and sent to the other tabs that
-// have the board open, which apply it to their own doc. A failed write is
-// tried again on the next change: `onSaveFailedChange` fires with true on
-// each failure, then once with false when a write succeeds again.
-// `onMissing` fires when a write finds the board gone: deleted in another
-// tab, or the site's data cleared. Changes from other tabs rewrite `name`,
-// `itemCount` and `refs` here too: that tab may have written them before it
-// had this tab's changes.
+// Another tab that has the board open is asked to leave first, and
+// `onTakenOver` fires here when another tab opens it: this tab should leave
+// it. Every change made on it is written to IndexedDB at once (changes
+// coming in while a write runs go in the next). A failed write is tried
+// again on the next change: `onSaveFailedChange` fires with true on each
+// failure, then once with false when a write succeeds again. `onMissing`
+// fires when a write finds the board gone: deleted in another tab, or the
+// site's data cleared.
 export async function openBoardDoc(
   boardId: string,
   onSaveFailedChange: (failed: boolean) => void,
   onMissing: () => void,
+  onTakenOver: () => void,
 ): Promise<BoardDoc | null> {
+  // Whether another tab took the board without waiting for this one's
+  // writes: whatever this tab still writes could undo that tab's changes.
+  let lost = false;
+  let channel: BroadcastChannel | null = null;
+  let unlock = () => {};
+  // Without Web Locks, a board can be open in two tabs.
+  if (navigator.locks) {
+    const name = `zeref:board:${boardId}`;
+    channel = new BroadcastChannel(name);
+    channel.postMessage("leave");
+    channel.onmessage = () => onTakenOver();
+    unlock = await lockBoard(name, () => {
+      lost = true;
+      onTakenOver();
+    });
+  }
   // A cleanup running could take assets the board is about to use.
   await whenIdle();
-  if (!(await db.boards.get(boardId))) return null;
+  if (!(await db.boards.get(boardId))) {
+    channel?.close();
+    unlock();
+    return null;
+  }
   const doc = new Y.Doc();
-  const channel = new BroadcastChannel(`zeref:board:${boardId}`);
-  channel.onmessage = (e: MessageEvent<Message>) => {
-    const message = e.data;
-    if (message.type === "update") {
-      Y.applyUpdate(doc, message.update, REMOTE);
-    } else {
-      channel.postMessage({
-        type: "update",
-        update: Y.encodeStateAsUpdate(doc, message.stateVector),
-      } satisfies Message);
-    }
-  };
 
   // Merges the stored updates into one, so the board opens from a single
   // row next time.
@@ -189,23 +221,14 @@ export async function openBoardDoc(
     return merged;
   });
   if (stored) Y.applyUpdate(doc, stored, LOADED);
-  // Changes other tabs have made but not written yet.
-  channel.postMessage({
-    type: "sync",
-    stateVector: Y.encodeStateVector(doc),
-  } satisfies Message);
 
   let pending: Uint8Array[] = [];
-  // Whether a change from another tab came in since `itemCount` and `refs`
-  // were last written.
-  let metaStale = false;
   let writing: Promise<void> | null = null;
   let failed = false;
   const write = async () => {
-    while (pending.length || metaStale) {
+    while (pending.length && !lost) {
       const updates = pending;
       pending = [];
-      metaStale = false;
       try {
         const found = await db.transaction(
           "rw",
@@ -213,21 +236,17 @@ export async function openBoardDoc(
           db.boardUpdates,
           async () => {
             if (!(await db.boards.get(boardId))) return false;
-            const meta = {
-              name: boardName(doc),
-              itemCount: boardMedia(doc).length,
-              refs: boardRefs(doc),
-            };
-            if (!updates.length) {
-              await db.boards.update(boardId, meta);
-              return true;
-            }
             await db.boardUpdates.add({
               boardId,
               update:
                 updates.length === 1 ? updates[0] : Y.mergeUpdates(updates),
             });
-            await db.boards.update(boardId, { ...meta, updatedAt: Date.now() });
+            await db.boards.update(boardId, {
+              name: boardName(doc),
+              itemCount: boardMedia(doc).length,
+              refs: boardRefs(doc),
+              updatedAt: Date.now(),
+            });
             return true;
           },
         );
@@ -240,7 +259,6 @@ export async function openBoardDoc(
         // Kept for the next change to retry: a later update without this
         // one would not load.
         pending.unshift(...updates);
-        metaStale = true;
         console.error(error);
         writing = null;
         failed = true;
@@ -255,12 +273,8 @@ export async function openBoardDoc(
     }
   };
   doc.on("update", (update: Uint8Array, origin: unknown) => {
-    if (origin === LOADED) return;
-    if (origin === REMOTE) metaStale = true;
-    else {
-      channel.postMessage({ type: "update", update } satisfies Message);
-      pending.push(update);
-    }
+    if (origin === LOADED || lost) return;
+    pending.push(update);
     if (writing) return;
     writing = write();
   });
@@ -268,9 +282,11 @@ export async function openBoardDoc(
   return {
     doc,
     close: async () => {
+      // A tab opening the board now waits for the lock instead.
+      channel?.close();
       await writing;
-      channel.close();
       doc.destroy();
+      unlock();
     },
   };
 }

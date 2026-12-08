@@ -383,7 +383,7 @@ export function mountBoardCanvas(
   // What the selection holds as whole items, by id: the panel's pick while
   // it still matches, else each image, or its outermost group selected
   // whole. The pick stops matching too when its groups no longer hold
-  // exactly the selected images, as when another tab adds to one.
+  // exactly the selected images, as after an undo.
   const selectionIds = (): ReadonlySet<string> => {
     if (
       picked &&
@@ -2107,7 +2107,7 @@ export function mountBoardCanvas(
           events.onSelectedGroupChange(reportedGroup);
         }
       };
-      // Changes from undo, other tabs and loaded assets wait while a drag
+      // Changes from undo and loaded assets wait while a drag
       // or crop holds images they could take away.
       const syncIfIdle = () => {
         if (!history.isStale() && !assetSettled) return;

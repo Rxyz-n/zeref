@@ -122,7 +122,8 @@ export default function BoardPage() {
   // Opens the board: loads its doc, the assets of its items and where it
   // was last viewed, then mounts the canvas. Saves the name, grid, view and
   // thumbnail as they change; says so when the board doesn't exist or stops
-  // existing (deleted in another tab, or the site's data cleared).
+  // existing (deleted in another tab, or the site's data cleared). Goes to
+  // the home page, saying nothing, when another tab opens the board.
   useEffect(() => {
     let closed = false;
     // Undoes what has been set up so far.
@@ -130,8 +131,6 @@ export default function BoardPage() {
     // Keeps the first reason.
     const leave = (reason: string, title = t("board.notFound")) =>
       setGone((prev) => prev ?? { title, reason });
-    const leaveNewer = () =>
-      leave(t("board.newerVersion"), t("board.cannotOpen"));
     void (async () => {
       // A failed write is retried on every change: one toast, replaced
       // while it keeps failing and closed once a write succeeds.
@@ -143,6 +142,9 @@ export default function BoardPage() {
           } else toast.dismiss(SAVE_FAILED_TOAST);
         },
         () => leave(t("board.missing")),
+        () => {
+          if (!closed) void navigate("/", { replace: true });
+        },
       );
       if (!source) {
         if (!closed) leave(t("board.missing"));
@@ -151,9 +153,14 @@ export default function BoardPage() {
       // Leaving drops the undo history, so what only it used goes, once the
       // board's last changes are written.
       cleanups.push(() => cleanUpAssets(source.close()));
+      // Left while opening: another tab opening the board waits for this.
+      if (closed) {
+        for (const cleanup of cleanups) cleanup();
+        return;
+      }
       const { doc } = source;
       if (docVersion(doc) > DOC_VERSION) {
-        if (!closed) leaveNewer();
+        leave(t("board.newerVersion"), t("board.cannotOpen"));
         return;
       }
       const assetIds = new Set(
@@ -181,8 +188,8 @@ export default function BoardPage() {
       );
       cleanups.push(() => meta.unsubscribe());
 
-      // The name and the grid's look are saved in the doc, so they sync
-      // between tabs. Showing the grid and snapping are this device's.
+      // The name and the grid's look are saved in the doc. Showing the grid
+      // and snapping are this device's.
       const settings = boardSettings(doc);
       useBoardStore.setState({
         boardId,
@@ -190,8 +197,6 @@ export default function BoardPage() {
         grid: { ...DEFAULT_GRID, ...view?.grid, ...boardGrid(doc) },
       });
       const onSettings = () => {
-        // Another tab on a newer app moved the doc to a newer version.
-        if (docVersion(doc) > DOC_VERSION) leaveNewer();
         const name = boardName(doc);
         if (name !== useBoardStore.getState().name) {
           useBoardStore.setState({ name });
@@ -265,9 +270,8 @@ export default function BoardPage() {
       });
 
       // The thumbnail is made again a while after this tab changed the
-      // board, and when leaving it. Other tabs make their own. Also on
-      // opening, when changes came after it: the page may have closed
-      // before it was saved (a reload, for one).
+      // board, and when leaving it. Also on opening, when changes came after
+      // it: the page may have closed before it was saved (a reload, for one).
       let thumbnailTimer = 0;
       let thumbnailStale =
         !!board && board.updatedAt > (board.thumbUpdatedAt ?? 0);
@@ -318,7 +322,7 @@ export default function BoardPage() {
       // The next board starts from fresh state.
       useBoardStore.setState(useBoardStore.getInitialState(), true);
     };
-  }, [boardId, addFiles, t]);
+  }, [boardId, addFiles, navigate, t]);
 
   // Drop image and video files anywhere on the page to add them to the board.
   useEffect(() => {
