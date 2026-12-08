@@ -144,6 +144,8 @@ export function HierarchyRow({
           className="absolute top-0.5 right-1 w-auto"
           style={{ left: indent + HIERARCHY_EXPAND_WIDTH + 16 + 8 - 6 }}
           onFocus={(e) => e.currentTarget.select()}
+          // The field's own menu, not the list's.
+          onContextMenu={(e) => e.stopPropagation()}
           onChange={(e) => setDraft(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();

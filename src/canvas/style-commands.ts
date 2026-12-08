@@ -115,10 +115,10 @@ export function setupStyleCommands(
     }
     return true;
   };
-  const renameGroup = (id: string, name: string) => {
-    const group = groups.get(id);
-    if (!group || group.name === name) return;
-    group.name = name;
+  const renameItem = (id: string, name: string) => {
+    const target = groups.get(id) ?? images.find((image) => image.id === id);
+    if (!target || target.name === name) return;
+    target.name = name;
     history.commit();
   };
   const setGroupStyle = (
@@ -178,7 +178,7 @@ export function setupStyleCommands(
   };
   return {
     typeOpacity,
-    renameGroup,
+    renameItem,
     setGroupStyle,
     setTextStyle,
     fitOnceFontsLoad,

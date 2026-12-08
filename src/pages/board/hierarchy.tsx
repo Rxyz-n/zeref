@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/overlay/context-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { ItemContextMenu } from "@/components/widget/context-menu/item-context-menu";
 import {
   HIERARCHY_EXPAND_WIDTH,
   HIERARCHY_INDENT,
@@ -22,7 +30,9 @@ import { useBoardStore } from "@/stores/board";
 // shortcut or the View menu: it stays open on outside clicks and Escape, so
 // canvas keys keep working. A plain <aside>, not a Radix/vaul drawer: those swallow Escape.
 // Groups show as a tree, collapsed at first; which are expanded is not
-// saved. Double-clicking a group renames it.
+// saved. Double-clicking a row fits its item on screen. Right-clicking a row
+// opens the board's item menu for the selection, as on the board, plus
+// Rename.
 export function Hierarchy() {
   const { t } = useTranslation();
   const open = useBoardStore((s) => s.hierarchyOpen);
@@ -33,6 +43,10 @@ export function Hierarchy() {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   // Group whose name is being edited.
   const [renaming, setRenaming] = useState<string | null>(null);
+  // Row the context menu was opened on.
+  const [menuRow, setMenuRow] = useState<string | null>(null);
+  // Runs once the context menu has closed and let go of focus.
+  const afterCloseRef = useRef<(() => void) | null>(null);
   const tree = useLayerTree(items, selectedUnits, expanded);
   const { rows, selection, units } = tree;
   const listRef = useRef<HTMLUListElement>(null);
@@ -117,11 +131,13 @@ export function Hierarchy() {
       )}
       // Pressing anywhere in the panel but a row (or the scrollbar) clears
       // the selection, like empty space on the board. On press, not click: a
-      // press on a row released elsewhere clicks their common parent.
+      // press on a row released elsewhere clicks their common parent. Not in
+      // the rows' context menu: portaled out, its events still bubble here.
       onPointerDown={(e) => {
         if (
           e.button === 0 &&
           e.target instanceof Element &&
+          e.currentTarget.contains(e.target) &&
           !e.target.closest("button, input, [data-slot=scroll-area-scrollbar]")
         )
           canvas?.selectItems([]);
@@ -134,65 +150,113 @@ export function Hierarchy() {
         panel width and long names truncate. */}
       <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:block!">
         <div className="p-1">
-          <ul
-            ref={listRef}
-            className="relative"
-            style={{ height: rows.length * HIERARCHY_ROW_HEIGHT }}
-            onPointerLeave={() => canvas?.hoverItem(null)}
-            {...drag.listProps}
-          >
-            {rows.slice(start, end).map((item, j) => {
-              const i = start + j;
-              const highlighted = (row = rows[i]) =>
-                row !== undefined && selection.get(row.id) !== null;
-              return (
-                <HierarchyRow
-                  key={item.id}
-                  item={item}
-                  selection={selection.get(item.id) ?? null}
-                  joinsAbove={highlighted() && highlighted(rows[i - 1])}
-                  joinsBelow={highlighted() && highlighted(rows[i + 1])}
-                  top={i * HIERARCHY_ROW_HEIGHT}
-                  dropInto={drag.drop?.type === "into" && drag.drop.row === i}
-                  onToggle={() => {
-                    const next = new Set(expanded);
-                    if (!next.delete(item.id)) next.add(item.id);
-                    setExpanded(next);
-                  }}
-                  renaming={renaming === item.id}
-                  onRename={(name) => {
-                    setRenaming(null);
-                    // An empty name is discarded, as the board's.
-                    if (name) canvas?.renameGroup(item.id, name);
-                  }}
-                  onPointerEnter={() => canvas?.hoverItem(item.id)}
-                  onClick={(e) => selectRow(e, item.id)}
-                  // Renames a group; fits any other item on screen.
-                  onDoubleClick={() => {
-                    if (item.type === "group") setRenaming(item.id);
-                    else if (canvas?.selectItems([item.id])) {
-                      canvas.fitSelection();
-                    }
-                  }}
-                />
-              );
-            })}
-            {/* Where the dragged rows would drop, centered on the gap and
+          <ContextMenu>
+            <ContextMenuTrigger
+              asChild
+              // Like the board: a row not selected becomes the selection.
+              // Off the rows, no menu.
+              onContextMenu={(e) => {
+                const id =
+                  e.target instanceof Element &&
+                  e.target.closest<HTMLElement>("[data-id]")?.dataset.id;
+                const row = id && rows.find((r) => r.id === id);
+                if (!row) {
+                  e.preventDefault();
+                  return;
+                }
+                if (selection.get(row.id) !== "selected") {
+                  canvas?.selectItems([row.id]);
+                }
+                setMenuRow(row.id);
+              }}
+            >
+              <ul
+                ref={listRef}
+                className="relative"
+                style={{ height: rows.length * HIERARCHY_ROW_HEIGHT }}
+                onPointerLeave={() => canvas?.hoverItem(null)}
+                {...drag.listProps}
+              >
+                {rows.slice(start, end).map((item, j) => {
+                  const i = start + j;
+                  const highlighted = (row = rows[i]) =>
+                    row !== undefined && selection.get(row.id) !== null;
+                  return (
+                    <HierarchyRow
+                      key={item.id}
+                      item={item}
+                      selection={selection.get(item.id) ?? null}
+                      joinsAbove={highlighted() && highlighted(rows[i - 1])}
+                      joinsBelow={highlighted() && highlighted(rows[i + 1])}
+                      top={i * HIERARCHY_ROW_HEIGHT}
+                      dropInto={
+                        drag.drop?.type === "into" && drag.drop.row === i
+                      }
+                      onToggle={() => {
+                        const next = new Set(expanded);
+                        if (!next.delete(item.id)) next.add(item.id);
+                        setExpanded(next);
+                      }}
+                      renaming={renaming === item.id}
+                      onRename={(name) => {
+                        setRenaming(null);
+                        // An empty name is discarded, as the board's. So is
+                        // one left as it was: a text would keep its first
+                        // line as its name after the text changes.
+                        if (name && name !== item.name) {
+                          canvas?.renameItem(item.id, name);
+                        }
+                      }}
+                      onPointerEnter={() => canvas?.hoverItem(item.id)}
+                      onClick={(e) => selectRow(e, item.id)}
+                      // Fits the item on screen, a group too.
+                      onDoubleClick={() => {
+                        if (canvas?.selectItems([item.id])) {
+                          canvas.fitSelection();
+                        }
+                      }}
+                    />
+                  );
+                })}
+                {/* Where the dragged rows would drop, centered on the gap and
               indented to the depth they would go in at. */}
-            {drag.drop?.type === "line" && (
-              <li
-                aria-hidden
-                className="pointer-events-none absolute right-0 z-10 h-0.5 -translate-y-1/2 rounded-full bg-iris-400"
-                style={{
-                  top: drag.drop.gap * HIERARCHY_ROW_HEIGHT,
-                  left:
-                    HIERARCHY_PADDING +
-                    drag.drop.depth * HIERARCHY_INDENT +
-                    HIERARCHY_EXPAND_WIDTH,
-                }}
+                {drag.drop?.type === "line" && (
+                  <li
+                    aria-hidden
+                    className="pointer-events-none absolute right-0 z-10 h-0.5 -translate-y-1/2 rounded-full bg-iris-400"
+                    style={{
+                      top: drag.drop.gap * HIERARCHY_ROW_HEIGHT,
+                      left:
+                        HIERARCHY_PADDING +
+                        drag.drop.depth * HIERARCHY_INDENT +
+                        HIERARCHY_EXPAND_WIDTH,
+                    }}
+                  />
+                )}
+              </ul>
+            </ContextMenuTrigger>
+            <ContextMenuContent
+              // Rows take no focus to return to. Rename focuses its field
+              // only now: while open, the menu traps focus.
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                afterCloseRef.current?.();
+                afterCloseRef.current = null;
+              }}
+            >
+              <ContextMenuItem
+                onSelect={() =>
+                  (afterCloseRef.current = () => setRenaming(menuRow))
+                }
+              >
+                {t("board.rename")}
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+              <ItemContextMenu
+                onAfterClose={(action) => (afterCloseRef.current = action)}
               />
-            )}
-          </ul>
+            </ContextMenuContent>
+          </ContextMenu>
         </div>
       </ScrollArea>
     </aside>

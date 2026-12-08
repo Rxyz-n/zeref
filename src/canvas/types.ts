@@ -74,8 +74,8 @@ export interface BoardCanvas {
   // whole moves as one item. Does nothing when `parentId` is in the
   // selection. Applies a crop in progress first.
   moveSelection(parentId: string | null, index: number): void;
-  // Renames the group with `id` as one undo step.
-  renameGroup(id: string, name: string): void;
+  // Renames the item or group with `id` as one undo step.
+  renameItem(id: string, name: string): void;
   // Changes the background and border of the group with `id` as one undo
   // step. With `merge`, a change right after another one of the same
   // fields of the group folds into its step: every change of a drag in a

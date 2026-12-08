@@ -229,7 +229,6 @@ export function createHistory(
             fields = {
               type: image.type as ItemFields["type"],
               assetId: image.asset.id,
-              name: image.name,
               z: z ?? zOf.get(id)!,
               ...(edits as ImageEdits),
               ...settings,
@@ -238,7 +237,6 @@ export function createHistory(
           } else {
             fields = {
               type: "text",
-              name: image.name,
               z: z ?? zOf.get(id)!,
               ...(edits as TextEdits),
             };

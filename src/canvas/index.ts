@@ -806,7 +806,7 @@ export function mountBoardCanvas(
         move: (parentId, index) => {
           if (selected.size) moveSelected(parentId, index);
         },
-        rename: style.renameGroup,
+        rename: style.renameItem,
         style: style.setGroupStyle,
         textStyle: style.setTextStyle,
         group: () => {
@@ -1111,14 +1111,14 @@ export function mountBoardCanvas(
     // Even while a pointer is pressed, unlike other edits: the rename field
     // applies on blur, which a press elsewhere causes before it has changed
     // anything. At once, so the panel never shows the old name in between.
-    renameGroup: (id, name) => {
+    renameItem: (id, name) => {
       if (!ready) return;
       itemTween.finish();
       applyCrop();
       edit.rename(id, name);
       requestRender();
     },
-    // Even while a pointer is pressed, as renameGroup: its fields apply on
+    // Even while a pointer is pressed, as renameItem: its fields apply on
     // blur.
     setGroupStyle: (id, style, merge = false) => {
       if (!ready) return;

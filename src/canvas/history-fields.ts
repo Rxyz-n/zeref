@@ -20,7 +20,7 @@ import {
 // restores of them (see createHistory).
 
 // What undo and redo restore of every item: transform, frame, corners,
-// black and white, opacity, and the group the item is in.
+// black and white, opacity, the group the item is in, and its name.
 export interface BaseEdits {
   x: number;
   y: number;
@@ -33,6 +33,7 @@ export interface BaseEdits {
   opacity: number;
   // Null, or missing in older docs, at the root.
   parentId: string | null;
+  name: string;
 }
 
 // Images and videos add their crop.
@@ -74,7 +75,6 @@ export interface SettingsState {
 export interface ItemFields extends ImageEdits, SettingsState {
   type: Exclude<ItemType, "text">;
   assetId: string;
-  name: string;
   // Fractional index among the items of the same parent: they sort by it,
   // then by id.
   z: string;
@@ -83,7 +83,6 @@ export interface ItemFields extends ImageEdits, SettingsState {
 // A text item in the board's Y.Doc, as ItemFields.
 export interface TextFields extends TextEdits {
   type: "text";
-  name: string;
   z: string;
 }
 
@@ -135,6 +134,7 @@ export const BASE_KEYS = [
   "grayscale",
   "opacity",
   "parentId",
+  "name",
 ] as const;
 export const IMAGE_KEYS = [...BASE_KEYS, "content"] as const;
 export const TEXT_KEYS = [
@@ -185,6 +185,7 @@ export const editsOf = (item: BoardItem): EditState => {
     grayscale: item.grayscale,
     opacity: item.opacity,
     parentId: item.parentId,
+    name: item.name,
   };
   if (!(item instanceof BoardText)) {
     return { ...base, content: { ...(item as BoardImage).content } };

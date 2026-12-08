@@ -14,14 +14,16 @@ import {
 } from "@/stores/board";
 
 export interface ItemContextMenuProps {
-  // Where the menu was opened, in client coordinates.
-  at: { x: number; y: number };
+  // Where the menu was opened, in client coordinates; none off the board
+  // (e.g. the layers panel).
+  at?: { x: number; y: number };
   // Runs `action` once the menu has closed and let go of focus.
   onAfterClose: (action: () => void) => void;
 }
 
 // Rows of the right-click menu on an item; they act on the selection, which
-// the right-click has already set. Goes inside CanvasContextMenu's content.
+// the right-click has already set. Goes inside CanvasContextMenu's content
+// and the layers panel's.
 export function ItemContextMenu({ at, onAfterClose }: ItemContextMenuProps) {
   const { t } = useTranslation();
   const canvas = useBoardStore((s) => s.canvas);
@@ -53,7 +55,8 @@ export function ItemContextMenu({ at, onAfterClose }: ItemContextMenuProps) {
           {formatShortcut(SHORTCUTS.copy)}
         </ContextMenuShortcut>
       </ContextMenuItem>
-      {/* Pastes where the menu was opened, not where the pointer is now. */}
+      {/* Pastes where the menu was opened, not where the pointer is now;
+        off the board, at the view's center. */}
       <ContextMenuItem onSelect={() => canvas?.paste(at)}>
         {t("toolbar.paste")}
         <ContextMenuShortcut>
