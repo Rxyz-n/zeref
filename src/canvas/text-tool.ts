@@ -16,6 +16,7 @@ import { claim, isClaimed } from "./claim";
 import type { Point } from "./geometry";
 import { grayscaleColor } from "./grayscale";
 import { snapBox, snapToGrid, type GridSnap } from "./grid";
+import { editsOf, type EditState } from "./history-fields";
 import { hitTest, SELECTION_COLOR } from "./selection";
 import {
   BOLD_WEIGHT,
@@ -154,6 +155,8 @@ export function setupTextTool(
     text: BoardText;
     isNew: boolean;
     textarea: HTMLTextAreaElement;
+    // The text as editing found it, letters, style and frame.
+    before: EditState;
   } | null = null;
 
   const toWorld = (p: Point) => screenToWorld(world, p);
@@ -306,6 +309,29 @@ export function setupTextTool(
     deps.requestRender();
   };
 
+  // Ends editing without recording it: a new text is taken off, another
+  // goes back to how editing found it.
+  const cancel = () => {
+    if (!editing) return;
+    const { text, isNew, textarea, before } = editing;
+    editing = null;
+    textarea.remove();
+    text.editing = false;
+    if (isNew) {
+      deps.remove(text);
+      text.destroy();
+    } else Object.assign(text, before);
+    deps.requestRender();
+  };
+
+  // Whether ending editing now would record a change.
+  const hasChanges = () => {
+    if (!editing) return false;
+    const { text, isNew, before } = editing;
+    if (isNew) return text.text.trim() !== "";
+    return JSON.stringify(editsOf(text)) !== JSON.stringify(before);
+  };
+
   const edit = (text: BoardText, isNew: boolean) => {
     finish();
     text.editing = true;
@@ -374,13 +400,13 @@ export function setupTextTool(
       { passive: false },
     );
     document.body.append(textarea);
-    editing = { text, isNew, textarea };
+    editing = { text, isNew, textarea, before: editsOf(text) };
     place();
     textarea.focus();
     textarea.select();
     deps.requestRender();
   };
-  signal.addEventListener("abort", () => editing?.textarea.remove());
+  signal.addEventListener("abort", cancel);
   // Focus leaving the text bar's fields, but for the textarea, ends editing.
   bar.addEventListener(
     "focusout",
@@ -522,12 +548,14 @@ export function setupTextTool(
     isEditing: () => editing !== null,
     // The text being edited, if any.
     editingText: () => editing?.text ?? null,
+    hasChanges,
     // Edits the one selected text, if it is.
     editSelected: () => {
       const [item] = selected;
       if (item instanceof BoardText && deps.isSingleLeaf()) edit(item, false);
     },
     finish,
+    cancel,
     draw,
   };
 }

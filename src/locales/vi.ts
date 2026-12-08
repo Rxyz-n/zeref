@@ -29,6 +29,8 @@ export const vi: typeof en = {
       "Tổng dung lượng {{size}}. Việc thêm có thể mất vài phút, trong lúc đó vẫn dùng board bình thường.",
     confirmAdd: "Thêm",
     cancel: "Huỷ",
+    leaveWithTextChanges:
+      "Text đang sửa có thay đổi chưa được lưu. Bạn vẫn muốn thoát?",
     cornerRadius: "Bo góc {{value}}",
     layoutGapX: "Khoảng cách ngang",
     layoutGapY: "Khoảng cách dọc",

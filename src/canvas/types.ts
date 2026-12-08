@@ -114,6 +114,11 @@ export interface BoardCanvas {
   setTextTool(on: boolean): void;
   // Edits the one selected text, as Enter does.
   editText(): void;
+  // Whether the text being edited has changes that ending editing would
+  // record.
+  hasTextChanges(): boolean;
+  // Ends editing text without recording its changes.
+  cancelTextEdit(): void;
   // Selects as a right-click does, before the context menu opens: an
   // unselected item under `at` (client coordinates) becomes the only
   // selection, a selected one keeps the selection, and empty space clears

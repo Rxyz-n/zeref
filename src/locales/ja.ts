@@ -31,6 +31,8 @@ export const ja: typeof en = {
       "合計 {{size}}。追加には数分かかることがあります。その間もボードは通常どおり使えます。",
     confirmAdd: "追加",
     cancel: "キャンセル",
+    leaveWithTextChanges:
+      "編集中のテキストに保存されていない変更があります。このページを離れますか？",
     cornerRadius: "角の半径 {{value}}",
     layoutGapX: "水平方向の間隔",
     layoutGapY: "垂直方向の間隔",

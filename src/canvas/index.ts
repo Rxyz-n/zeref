@@ -1136,6 +1136,10 @@ export function mountBoardCanvas(
       textTool!.setActive(on);
     },
     editText: () => runEdit(() => textTool!.editSelected()),
+    hasTextChanges: () => textTool?.hasChanges() ?? false,
+    cancelTextEdit: () => {
+      textTool?.cancel();
+    },
     selectAt: (at) => selectAt(at),
     setGrid: (config) => {
       grid = config;

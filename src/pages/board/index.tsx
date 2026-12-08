@@ -1,7 +1,7 @@
 import { liveQuery } from "dexie";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
+import { useBlocker, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 
 import { mountBoardCanvas } from "@/canvas";
@@ -94,6 +94,8 @@ export default function BoardPage() {
   const { boardId } = useParams() as { boardId: string };
   const hostRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
+  // Set when the board can't stay open, so leaving asks nothing.
+  const mustLeave = useRef(false);
   // Why the board can't be shown, in a dialog that leads to the home page;
   // null while it can.
   const [gone, setGone] = useState<{ title: string; reason: string } | null>(
@@ -144,7 +146,9 @@ export default function BoardPage() {
         },
         () => leave(t("board.missing")),
         () => {
-          if (!closed) void navigate("/", { replace: true });
+          if (closed) return;
+          mustLeave.current = true;
+          void navigate("/", { replace: true });
         },
       );
       if (!source) {
@@ -316,6 +320,9 @@ export default function BoardPage() {
         document.removeEventListener("visibilitychange", onVisibilityChange);
         doc.off("update", onUpdate);
         flushCamera();
+        // Text changes not yet recorded are dropped, as leaving warned: the
+        // thumbnail shows the board as saved.
+        canvas.cancelTextEdit();
         // Reads the board before it is destroyed.
         updateThumbnail();
         unsubscribe();
@@ -329,6 +336,28 @@ export default function BoardPage() {
       useBoardStore.setState(useBoardStore.getInitialState(), true);
     };
   }, [boardId, addFiles, navigate, t]);
+
+  // Leaving while text has changes not yet recorded asks first, with the
+  // browser's own prompt: they are lost on leaving.
+  const hasTextChanges = useCallback(
+    () =>
+      !mustLeave.current &&
+      (useBoardStore.getState().canvas?.hasTextChanges() ?? false),
+    [],
+  );
+  const blocker = useBlocker(hasTextChanges);
+  useEffect(() => {
+    if (blocker.state !== "blocked") return;
+    if (window.confirm(t("board.leaveWithTextChanges"))) blocker.proceed();
+    else blocker.reset();
+  }, [blocker, t]);
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasTextChanges()) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasTextChanges]);
 
   // Drop image and video files anywhere on the page to add them to the board.
   useEffect(() => {
@@ -405,7 +434,10 @@ export default function BoardPage() {
       {/* Its only way out is the home page, Escape included. */}
       <AlertDialog
         open={gone !== null}
-        onOpenChange={() => void navigate("/", { replace: true })}
+        onOpenChange={() => {
+          mustLeave.current = true;
+          void navigate("/", { replace: true });
+        }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>

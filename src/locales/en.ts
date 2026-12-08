@@ -27,6 +27,8 @@ export const en = {
       "{{size}} in total. Adding may take a few minutes; you can keep using the board meanwhile.",
     confirmAdd: "Add",
     cancel: "Cancel",
+    leaveWithTextChanges:
+      "The text you're editing has unsaved changes. Leave anyway?",
     cornerRadius: "Radius {{value}}",
     layoutGapX: "Horizontal Gap",
     layoutGapY: "Vertical Gap",
