@@ -5,17 +5,21 @@ import {
   Mesh,
   MeshGeometry,
   Sprite,
-  Text,
   Texture,
   type TextureShader,
 } from "pixi.js";
-import { ImageOff } from "pulsoicon-core/icons/image-off";
 
 import { loadPoster, savePoster } from "@/storage/assets";
 
 import { AnimatedPlayer } from "./animated-player";
 import { BoardItem, type ItemType } from "./board-item";
-import { boundsOf, clipToConvex, clipToRect, type Point } from "./geometry";
+import {
+  boundsOf,
+  clipToConvex,
+  clipToRect,
+  fanIndices,
+  type Point,
+} from "./geometry";
 import { createGrayscaleShader, setShaderTexture } from "./grayscale";
 import {
   frameVariants,
@@ -24,69 +28,15 @@ import {
   type ImageAsset,
   type Variant,
 } from "./image-asset";
+import {
+  badgeParts,
+  loadBadgeFont,
+  placeBadge,
+  PLACEHOLDER_COLOR,
+  placeholderIconLoaded,
+  placeIcon,
+} from "./image-badge";
 import { VideoPlayer } from "./video-player";
-
-// "GIF" badge on animated images and "Video" on videos, in screen px:
-// height, padding beside the text, corner radius, gap from the frame's
-// corner, and the frame's shortest on-screen side that still shows it at
-// full size. Smaller frames shrink it in proportion.
-const BADGE_HEIGHT = 16;
-const BADGE_PADDING_X = 4;
-const BADGE_RADIUS = 4;
-const BADGE_INSET = 6;
-const BADGE_FULL_SIDE = 64;
-// zinc-900 and zinc-50.
-const BADGE_COLOR = 0x18181e;
-const BADGE_TEXT_COLOR = 0xfafafc;
-// Subheadline, as the app's other small labels.
-const BADGE_FONT = '600 11px "Be Vietnam Pro"';
-
-// Drawn over the frame in place of the image while its asset is missing
-// from storage: zinc-800, with an "image off" icon in zinc-500 at
-// the middle, PLACEHOLDER_ICON_SIZE screen px, shrunk on small frames like
-// the badge. The icon's texture is PLACEHOLDER_ICON_TEXTURE px a side, for
-// mipmaps to shrink.
-const PLACEHOLDER_COLOR = 0x27272e;
-const PLACEHOLDER_ICON_SIZE = 24;
-const PLACEHOLDER_ICON_TEXTURE = 96;
-// Drawn from an <img>, so it's built as SVG markup from the icon's shapes,
-// with the attributes pulsoicon-react puts on its <svg>.
-const PLACEHOLDER_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="${PLACEHOLDER_ICON_TEXTURE}" height="${PLACEHOLDER_ICON_TEXTURE}" viewBox="0 0 24 24" fill="none" stroke="#70717f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ImageOff.nodes
-  .map(
-    ([tag, attrs]) =>
-      `<${tag} ${Object.entries(attrs)
-        .map(([name, value]) => `${name}="${value}"`)
-        .join(" ")}/>`,
-  )
-  .join("")}</svg>`;
-
-// The placeholder's icon, shared by every image; null until it has loaded.
-let placeholderIcon: Texture | null = null;
-let placeholderIconLoad: Promise<void> | null = null;
-function loadPlaceholderIcon() {
-  placeholderIconLoad ??= (async () => {
-    const image = new Image();
-    image.src = `data:image/svg+xml,${encodeURIComponent(PLACEHOLDER_ICON)}`;
-    await image.decode();
-    placeholderIcon = new Texture({
-      source: new ImageSource({ resource: image, autoGenerateMipmaps: true }),
-    });
-  })();
-  return placeholderIconLoad;
-}
-
-// Triangle fans over n vertices, by n.
-const fans = new Map<number, Uint32Array>();
-function fanIndices(n: number) {
-  let indices = fans.get(n);
-  if (!indices) {
-    indices = new Uint32Array(
-      Array.from({ length: n - 2 }, (_, i) => [0, i + 1, i + 2]).flat(),
-    );
-    fans.set(n, indices);
-  }
-  return indices;
-}
 
 // Image inside its frame, in local units (see BoardImage).
 export interface Content {
@@ -336,7 +286,7 @@ export class BoardImage extends BoardItem {
       this.loading.size > 0 ||
       this.held !== null ||
       this.stillLoading ||
-      (this.missing && this.pending && !placeholderIcon)
+      (this.missing && this.pending && !placeholderIconLoaded())
     );
   }
 
@@ -554,25 +504,10 @@ export class BoardImage extends BoardItem {
   // Draws the badge to fit its text, once the font has loaded: Pixi draws
   // text with whatever font is there at the time.
   private async drawBadge() {
-    await document.fonts.load(BADGE_FONT);
+    await loadBadgeFont();
     if (this.destroyed) return;
-    const text = new Text({
-      text: this.asset.kind === "video" ? "Video" : "GIF",
-      anchor: 0.5,
-      style: {
-        fontFamily: ["Be Vietnam Pro", "sans-serif"],
-        fontSize: 11,
-        fontWeight: "600",
-        fill: BADGE_TEXT_COLOR,
-      },
-    });
-    const width = Math.ceil(text.width) + 2 * BADGE_PADDING_X;
-    text.position.set(width / 2, BADGE_HEIGHT / 2);
     this.badge!.addChild(
-      new Graphics()
-        .roundRect(0, 0, width, BADGE_HEIGHT, BADGE_RADIUS)
-        .fill({ color: BADGE_COLOR, alpha: 0.9 }),
-      text,
+      ...badgeParts(this.asset.kind === "video" ? "Video" : "GIF"),
     );
   }
 
@@ -658,43 +593,24 @@ export class BoardImage extends BoardItem {
   // Keeps the badge the same size and upright on screen, inside the frame's
   // corner that is top-left on screen; shrinks it on small images.
   private placeBadge(worldScale: { x: number; y: number }) {
-    const badge = this.badge!;
-    // Local units to screen px, per axis; negative where flipped.
-    const kx = worldScale.x * this.sx;
-    const ky = worldScale.y * this.sy;
-    const size = Math.min(
-      1,
-      (this.frame.width * Math.abs(kx)) / BADGE_FULL_SIDE,
-      (this.frame.height * Math.abs(ky)) / BADGE_FULL_SIDE,
-    );
-    // That corner's index (clockwise from top-left), to clear its rounding:
-    // the arc is r(1 - 1/√2) in from the corner along the diagonal.
-    const corner = kx > 0 ? (ky > 0 ? 0 : 3) : ky > 0 ? 1 : 2;
-    const radius = this.cornerRadii()[corner] * Math.abs(worldScale.y);
-    // Where the badge's top-left corner goes.
-    const offset = BADGE_INSET * size + radius * (1 - Math.SQRT1_2);
-    badge.scale.set(size / kx, size / ky);
-    badge.position.set(
-      -Math.sign(kx) * (this.frame.width / 2) + offset / kx,
-      -Math.sign(ky) * (this.frame.height / 2) + offset / ky,
+    placeBadge(
+      this.badge!,
+      this.frame,
+      worldScale.x * this.sx,
+      worldScale.y * this.sy,
+      (corner) => this.cornerRadii()[corner] * Math.abs(worldScale.y),
     );
   }
 
   // Keeps the placeholder's icon the same size on screen, at the middle of
   // the frame, as `placeBadge` the badge.
   private placeIcon(worldScale: { x: number; y: number }) {
-    const { icon } = this.placeholder!;
-    if (placeholderIcon) icon.texture = placeholderIcon;
-    else void loadPlaceholderIcon();
-    const kx = worldScale.x * this.sx;
-    const ky = worldScale.y * this.sy;
-    const size = Math.min(
-      1,
-      (this.frame.width * Math.abs(kx)) / BADGE_FULL_SIDE,
-      (this.frame.height * Math.abs(ky)) / BADGE_FULL_SIDE,
+    placeIcon(
+      this.placeholder!.icon,
+      this.frame,
+      worldScale.x * this.sx,
+      worldScale.y * this.sy,
     );
-    const scale = (PLACEHOLDER_ICON_SIZE * size) / PLACEHOLDER_ICON_TEXTURE;
-    icon.scale.set(scale / kx, scale / ky);
   }
 
   private setTexture(texture: Texture) {

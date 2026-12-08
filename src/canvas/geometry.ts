@@ -186,3 +186,16 @@ export function distanceToSegment(p: Point, a: Point, b: Point) {
 export function midpoint(a: Point, b: Point) {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
+
+// Triangle fans over n vertices, by n.
+const fans = new Map<number, Uint32Array>();
+export function fanIndices(n: number) {
+  let indices = fans.get(n);
+  if (!indices) {
+    indices = new Uint32Array(
+      Array.from({ length: n - 2 }, (_, i) => [0, i + 1, i + 2]).flat(),
+    );
+    fans.set(n, indices);
+  }
+  return indices;
+}
