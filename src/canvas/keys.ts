@@ -1,4 +1,4 @@
-import { isMediaType, isTextField } from "@/lib/dom";
+import { isMediaType, isTextField, withMediaType } from "@/lib/dom";
 import { matchesShortcut, SHORTCUTS } from "@/lib/shortcuts";
 
 import type { ArrangeCommands } from "./arrange-commands";
@@ -352,9 +352,9 @@ export function setupKeys(
     (e) => {
       // Text fields keep their own clipboard.
       if (isTextField(e.target) || keysBusy()) return;
-      const files = [...(e.clipboardData?.files ?? [])].filter((file) =>
-        isMediaType(file.type),
-      );
+      const files = [...(e.clipboardData?.files ?? [])]
+        .map(withMediaType)
+        .filter((file) => isMediaType(file.type));
       const text = e.clipboardData?.getData("text/plain") ?? "";
       if (pasteClipboard(files, text, pointer())) e.preventDefault();
     },

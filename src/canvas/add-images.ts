@@ -1,6 +1,7 @@
 import type { Container } from "pixi.js";
 import type * as Y from "yjs";
 
+import { withMediaType } from "@/lib/dom";
 import { AppError, isQuotaError } from "@/lib/error";
 import { boardDownscaleImages } from "@/storage/board-doc";
 
@@ -73,7 +74,8 @@ export function setupAddImages(
     const work = async () => {
       while (!stopped && !isDisposed() && next < files.length) {
         const i = next++;
-        const file = files[i];
+        // Uploads and downloads aren't filtered by type like drops.
+        const file = withMediaType(files[i]);
         onFileStart?.(i);
         let image: BoardImage | undefined;
         try {

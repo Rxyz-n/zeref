@@ -12,3 +12,39 @@ export function isTextField(target: EventTarget | null) {
 export function isMediaType(type: string) {
   return type.startsWith("image/") || type.startsWith("video/");
 }
+
+// MIME types by file extension, for files with no type or a generic one.
+const MEDIA_TYPES = new Map([
+  ["jpg", "image/jpeg"],
+  ["jpeg", "image/jpeg"],
+  ["png", "image/png"],
+  ["gif", "image/gif"],
+  ["webp", "image/webp"],
+  ["avif", "image/avif"],
+  ["svg", "image/svg+xml"],
+  ["bmp", "image/bmp"],
+  ["ico", "image/x-icon"],
+  ["mp4", "video/mp4"],
+  ["m4v", "video/mp4"],
+  ["webm", "video/webm"],
+  ["mov", "video/quicktime"],
+  ["mkv", "video/x-matroska"],
+  ["ogv", "video/ogg"],
+]);
+
+// The image or video MIME type a file name's extension stands for, if any.
+export function mediaTypeFromName(name: string) {
+  const extension = /.\.([^.]+)$/.exec(name)?.[1].toLowerCase();
+  return extension && MEDIA_TYPES.get(extension);
+}
+
+// The file, typed as an image or video when its name says so but its own
+// type doesn't: dropped files can have no type (often .mkv, depending on the
+// OS), and servers may send a generic one such as application/octet-stream.
+export function withMediaType(file: File) {
+  if (isMediaType(file.type)) return file;
+  const type = mediaTypeFromName(file.name);
+  return type
+    ? new File([file], file.name, { type, lastModified: file.lastModified })
+    : file;
+}

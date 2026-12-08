@@ -24,7 +24,7 @@ import { GifPlaybackBar } from "@/components/widget/playback/gif-playback-bar";
 import { VideoPlaybackBar } from "@/components/widget/playback/video-playback-bar";
 import { TextStyleBar } from "@/components/widget/text-style-bar";
 import { showUploadToast } from "@/components/widget/upload/upload-toast";
-import { isMediaType } from "@/lib/dom";
+import { isMediaType, withMediaType } from "@/lib/dom";
 import { DEFAULT_GRID } from "@/lib/grid";
 import i18n from "@/lib/i18n";
 import { formatSize } from "@/lib/size";
@@ -397,9 +397,9 @@ export default function BoardPage() {
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      const files = [...e.dataTransfer!.files].filter((file) =>
-        isMediaType(file.type),
-      );
+      const files = [...e.dataTransfer!.files]
+        .map(withMediaType)
+        .filter((file) => isMediaType(file.type));
       if (files.length) addFiles(files, { x: e.clientX, y: e.clientY });
     };
     const listeners = new AbortController();
