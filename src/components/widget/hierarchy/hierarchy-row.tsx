@@ -101,7 +101,7 @@ export function HierarchyRow({
         onMouseDown={(e) => e.preventDefault()}
         {...props}
       >
-        <Icon animated={false} aria-hidden className="shrink-0" />
+        <Icon animated={false} aria-hidden className="size-3.5 shrink-0" />
         <span className={cn("truncate", renaming && "invisible")}>{name}</span>
       </button>
       {item.expanded !== null && (
@@ -118,9 +118,17 @@ export function HierarchyRow({
         >
           {/* At the 12 px set's own size, on the pixel grid. */}
           {item.expanded ? (
-            <IconChevronDown animated={false} aria-hidden className="size-2" />
+            <IconChevronDown
+              animated={false}
+              aria-hidden
+              className="size-2.5"
+            />
           ) : (
-            <IconChevronRight animated={false} aria-hidden className="size-2" />
+            <IconChevronRight
+              animated={false}
+              aria-hidden
+              className="size-2.5"
+            />
           )}
         </button>
       )}

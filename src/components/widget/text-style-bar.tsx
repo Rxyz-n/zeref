@@ -1,7 +1,7 @@
 import { AlignBoxBottomCenter as IconAlignBottom } from "pulsoicon-react/icons/align-box-bottom-center";
 import { AlignBoxCenterMiddle as IconAlignMiddle } from "pulsoicon-react/icons/align-box-center-middle";
 import { AlignBoxTopCenter as IconAlignTop } from "pulsoicon-react/icons/align-box-top-center";
-import { Bucket as IconFill } from "pulsoicon-react/icons/bucket";
+import { Background as IconFill } from "pulsoicon-react/icons/background";
 import { TextAlignCenter as IconAlignCenter } from "pulsoicon-react/icons/text-align-center";
 import { TextAlignEnd as IconAlignRight } from "pulsoicon-react/icons/text-align-end";
 import { TextAlignStart as IconAlignLeft } from "pulsoicon-react/icons/text-align-start";
