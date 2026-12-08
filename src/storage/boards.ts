@@ -4,9 +4,12 @@ import type { Camera } from "@/canvas/viewport";
 
 import { blobStore } from "./blob-store";
 import {
+  boardDownscaleImages,
+  boardName,
   boardSettings,
   DEFAULT_BOARD_NAME,
   DOWNSCALE_IMAGES_KEY,
+  openBoardDoc,
 } from "./board-doc";
 import { cleanUpAssets } from "./cleanup";
 import { db, type BoardView } from "./db";
@@ -40,6 +43,47 @@ export async function createBoard(
     await db.boardUpdates.add({ boardId: id, update });
   });
   return id;
+}
+
+// Whether images added to the board are scaled down, read from its stored
+// doc without opening it.
+export async function loadDownscaleImages(id: string) {
+  const rows = await db.boardUpdates.where("boardId").equals(id).toArray();
+  const doc = new Y.Doc();
+  for (const row of rows) Y.applyUpdate(doc, row.update);
+  const downscale = boardDownscaleImages(doc);
+  doc.destroy();
+  return downscale;
+}
+
+// Renames the board and sets whether images added to it are scaled down,
+// writing only what changed. Opens its doc as the board page does, so a tab
+// that has the board open leaves it first. Does nothing when the board is
+// gone; rejects when the change couldn't be written.
+export async function editBoard(
+  id: string,
+  name: string,
+  downscaleImages: boolean,
+) {
+  let failed = false;
+  const source = await openBoardDoc(
+    id,
+    (f) => (failed = f),
+    () => {},
+    () => {},
+  );
+  if (!source) return;
+  const { doc } = source;
+  const settings = boardSettings(doc);
+  doc.transact(() => {
+    if (name !== boardName(doc)) settings.set("name", name);
+    if (downscaleImages === boardDownscaleImages(doc)) return;
+    // Missing means off.
+    if (downscaleImages) settings.set(DOWNSCALE_IMAGES_KEY, true);
+    else settings.delete(DOWNSCALE_IMAGES_KEY);
+  });
+  await source.close();
+  if (failed) throw new Error("Couldn't save the board");
 }
 
 // Deletes the board with its contents, view and thumbnail, then cleans up

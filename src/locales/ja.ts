@@ -124,6 +124,10 @@ export const ja: typeof en = {
     downscaleImagesDescription:
       "長辺が 4096px を超える画像は、追加時に 4096px に縮小して保存容量を節約します。元のファイルは保持されません。",
     create: "作成",
+    editBoardTitle: "ボードを編集",
+    downscaleImagesEditDescription:
+      "長辺が 4096px を超える画像は、追加時に 4096px に縮小して保存容量を節約します。元のファイルは保持されません。今後追加する画像にのみ適用され、ボード上の既存の画像は変わりません。",
+    save: "保存",
     search: "ボードを検索",
     sortBy: "並べ替え",
     sortUpdated: "更新日",
@@ -135,6 +139,7 @@ export const ja: typeof en = {
     itemCount_other: "{{count}} 個のアイテム",
     edited: "{{time}}に更新",
     boardOptions: "ボードのオプション",
+    edit: "編集",
     delete: "削除",
     deleteTitle: "「{{name}}」を削除しますか？",
     deleteDescription: "この操作は取り消せません。",

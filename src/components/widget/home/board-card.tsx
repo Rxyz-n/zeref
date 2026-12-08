@@ -1,4 +1,5 @@
 import { Ellipsis as IconMore } from "pulsoicon-react/icons/ellipsis";
+import { Pencil as IconEdit } from "pulsoicon-react/icons/pencil";
 import { Trash as IconDelete } from "pulsoicon-react/icons/trash";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/overlay/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { EditBoardDialog } from "@/components/widget/home/edit-board-dialog";
 import { formatTimeAgo } from "@/lib/time";
 import { deleteBoard, loadThumbnail } from "@/storage/boards";
 import type { BoardMeta } from "@/storage/db";
@@ -30,10 +32,12 @@ export interface BoardCardProps {
 }
 
 // A board in the home page's list: thumbnail, name, when it was edited and
-// how many items it has. Opens the board; its menu deletes it, after asking.
+// how many items it has. Opens the board; its menu edits it, or deletes it
+// after asking.
 export function BoardCard({ board }: BoardCardProps) {
   const { t, i18n } = useTranslation();
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
   // Loads the thumbnail again each time it is made.
@@ -94,12 +98,17 @@ export function BoardCard({ board }: BoardCardProps) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setEditing(true)}>
+            <IconEdit animated={false} className="size-4 p-px" />
+            {t("home.edit")}
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setConfirming(true)}>
             <IconDelete animated={false} />
             {t("home.delete")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <EditBoardDialog board={board} open={editing} onOpenChange={setEditing} />
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>

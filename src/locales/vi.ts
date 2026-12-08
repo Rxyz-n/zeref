@@ -122,6 +122,10 @@ export const vi: typeof en = {
     downscaleImagesDescription:
       "Ảnh có cạnh dài trên 4096px được thu nhỏ về 4096px khi thêm vào, để tiết kiệm dung lượng. Không giữ file gốc.",
     create: "Tạo",
+    editBoardTitle: "Sửa board",
+    downscaleImagesEditDescription:
+      "Ảnh có cạnh dài trên 4096px được thu nhỏ về 4096px khi thêm vào, để tiết kiệm dung lượng. Không giữ file gốc. Chỉ áp dụng cho ảnh thêm sau này, ảnh đã có trên board không đổi.",
+    save: "Lưu",
     search: "Tìm board",
     sortBy: "Sắp xếp theo",
     sortUpdated: "Ngày sửa",
@@ -133,6 +137,7 @@ export const vi: typeof en = {
     itemCount_other: "{{count}} mục",
     edited: "Sửa {{time}}",
     boardOptions: "Tuỳ chọn board",
+    edit: "Sửa",
     delete: "Xoá",
     deleteTitle: "Xoá “{{name}}”?",
     deleteDescription: "Tác vụ này không thể hoàn tác.",

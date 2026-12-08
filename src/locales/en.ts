@@ -120,6 +120,10 @@ export const en = {
     downscaleImagesDescription:
       "Images longer than 4096px on their long side are scaled down to 4096px when added, to save storage. The original files aren't kept.",
     create: "Create",
+    editBoardTitle: "Edit Board",
+    downscaleImagesEditDescription:
+      "Images longer than 4096px on their long side are scaled down to 4096px when added, to save storage. The original files aren't kept. Applies only to images added from now on; images already on the board don't change.",
+    save: "Save",
     search: "Search Boards",
     sortBy: "Sort By",
     sortUpdated: "Date Modified",
@@ -131,6 +135,7 @@ export const en = {
     itemCount_other: "{{count}} items",
     edited: "Edited {{time}}",
     boardOptions: "Board Options",
+    edit: "Edit",
     delete: "Delete",
     deleteTitle: "Delete “{{name}}”?",
     deleteDescription: "This can't be undone.",

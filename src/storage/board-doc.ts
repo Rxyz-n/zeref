@@ -124,8 +124,8 @@ export const DEFAULT_BOARD_NAME = "Untitled";
 export const BOARD_NAME_MAX = 255;
 
 // Settings key of whether images added to the board are scaled down (see
-// docs/IN-PROGRESS.md, "Giảm kích thước ảnh khi thêm"). Saved when the board
-// is created. Missing means off.
+// docs/IN-PROGRESS.md, "Giảm kích thước ảnh khi thêm"). Set when the board
+// is created and in the home page's edit dialog. Missing means off.
 export const DOWNSCALE_IMAGES_KEY = "downscaleImages";
 
 export function boardDownscaleImages(doc: Y.Doc) {
