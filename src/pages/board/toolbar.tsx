@@ -73,6 +73,15 @@ export function Toolbar({ onUploadFiles }: ToolbarProps) {
       </ToolbarButton>
       <Separator orientation="vertical" className="mx-1 h-4 self-center" />
       <ToolbarButton
+        tooltip={t("toolbar.textTool")}
+        shortcut={formatShortcut(SHORTCUTS.textTool)}
+        active={textTool}
+        aria-pressed={textTool}
+        onClick={() => canvas?.setTextTool(!textTool)}
+      >
+        <IconText animated={false} solid={textTool} />
+      </ToolbarButton>
+      <ToolbarButton
         tooltip={t("toolbar.flipCanvas")}
         shortcut={formatShortcut(SHORTCUTS.flipCanvas)}
         active={flipped}
@@ -89,15 +98,6 @@ export function Toolbar({ onUploadFiles }: ToolbarProps) {
         onClick={() => canvas?.toggleGrayscale()}
       >
         <IconGrayscale animated={false} solid={grayscale} />
-      </ToolbarButton>
-      <ToolbarButton
-        tooltip={t("toolbar.textTool")}
-        shortcut={formatShortcut(SHORTCUTS.textTool)}
-        active={textTool}
-        aria-pressed={textTool}
-        onClick={() => canvas?.setTextTool(!textTool)}
-      >
-        <IconText animated={false} solid={textTool} />
       </ToolbarButton>
       <GridPopover />
     </div>
