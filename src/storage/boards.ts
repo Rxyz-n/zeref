@@ -5,7 +5,9 @@ import type { Camera } from "@/canvas/viewport";
 import { blobStore } from "./blob-store";
 import {
   boardDownscaleImages,
+  boardMedia,
   boardName,
+  boardRefs,
   boardSettings,
   DEFAULT_BOARD_NAME,
   DOWNSCALE_IMAGES_KEY,
@@ -23,22 +25,28 @@ export async function createBoard(
   name = DEFAULT_BOARD_NAME,
   downscaleImages = false,
 ) {
-  const id = crypto.randomUUID();
-  const now = Date.now();
   const doc = new Y.Doc();
   const settings = boardSettings(doc);
   settings.set("name", name);
   if (downscaleImages) settings.set(DOWNSCALE_IMAGES_KEY, true);
-  const update = Y.encodeStateAsUpdate(doc);
+  const id = await addBoard(doc);
   doc.destroy();
+  return id;
+}
+
+// Stores `doc` as a new board, with its meta; resolves to its id.
+export async function addBoard(doc: Y.Doc) {
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  const update = Y.encodeStateAsUpdate(doc);
   await db.transaction("rw", db.boards, db.boardUpdates, async () => {
     await db.boards.add({
       id,
-      name,
+      name: boardName(doc),
       createdAt: now,
       updatedAt: now,
-      itemCount: 0,
-      refs: [],
+      itemCount: boardMedia(doc).length,
+      refs: boardRefs(doc),
     });
     await db.boardUpdates.add({ boardId: id, update });
   });
@@ -48,12 +56,19 @@ export async function createBoard(
 // Whether images added to the board are scaled down, read from its stored
 // doc without opening it.
 export async function loadDownscaleImages(id: string) {
-  const rows = await db.boardUpdates.where("boardId").equals(id).toArray();
-  const doc = new Y.Doc();
-  for (const row of rows) Y.applyUpdate(doc, row.update);
+  const doc = await loadStoredDoc(id);
   const downscale = boardDownscaleImages(doc);
   doc.destroy();
   return downscale;
+}
+
+// The board's doc as stored, without opening it: no lock, so a tab that
+// has it open keeps it. Destroy it when done.
+export async function loadStoredDoc(id: string) {
+  const rows = await db.boardUpdates.where("boardId").equals(id).toArray();
+  const doc = new Y.Doc();
+  for (const row of rows) Y.applyUpdate(doc, row.update);
+  return doc;
 }
 
 // Renames the board and sets whether images added to it are scaled down,

@@ -1,3 +1,4 @@
+import { Download as IconDownload } from "pulsoicon-react/icons/download";
 import { Ellipsis as IconMore } from "pulsoicon-react/icons/ellipsis";
 import { Pencil as IconEdit } from "pulsoicon-react/icons/pencil";
 import { Trash as IconDelete } from "pulsoicon-react/icons/trash";
@@ -22,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/overlay/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { exportBoard } from "@/components/widget/board-file";
 import { EditBoardDialog } from "@/components/widget/home/edit-board-dialog";
 import { formatTimeAgo } from "@/lib/time";
 import { deleteBoard, loadThumbnail } from "@/storage/boards";
@@ -32,8 +34,8 @@ export interface BoardCardProps {
 }
 
 // A board in the home page's list: thumbnail, name, when it was edited and
-// how many items it has. Opens the board; its menu edits it, or deletes it
-// after asking.
+// how many items it has. Opens the board; its menu edits it, exports it as
+// a .zeref file, or deletes it after asking.
 export function BoardCard({ board }: BoardCardProps) {
   const { t, i18n } = useTranslation();
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
@@ -101,6 +103,12 @@ export function BoardCard({ board }: BoardCardProps) {
           <DropdownMenuItem onSelect={() => setEditing(true)}>
             <IconEdit animated={false} className="size-4 p-px" />
             {t("home.edit")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => void exportBoard(board.id, board.name)}
+          >
+            <IconDownload animated={false} />
+            {t("boardFile.export")}
           </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"

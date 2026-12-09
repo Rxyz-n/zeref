@@ -227,6 +227,22 @@ export const ru: typeof en = {
     placeholder: "Поиск команд…",
     empty: "Нет подходящих команд",
   },
+  boardFile: {
+    export: "Экспорт в .zeref",
+    exporting: "Экспорт «{{name}}»…",
+    exportFailed: "Не удалось экспортировать «{{name}}»",
+    import: "Импорт…",
+    importing: "Импорт «{{name}}»…",
+    progress_one: "Файлов: {{done}}/{{count}}",
+    progress_other: "Файлов: {{done}}/{{count}}",
+    imported: "Импортировано: «{{name}}»",
+    importFailed: "Не удалось импортировать «{{name}}»",
+    missing_one:
+      "Не удалось прочитать изображений: {{count}}. Вместо них показаны заглушки",
+    missing_other:
+      "Не удалось прочитать изображений: {{count}}. Вместо них показаны заглушки",
+    dropToImport: "Перетащите файлы .zeref, чтобы импортировать",
+  },
   error: {
     offline: "Нет подключения к интернету",
     network:
@@ -237,6 +253,9 @@ export const ru: typeof en = {
     videoUnsupported: "Формат видео не поддерживается, или файл повреждён",
     noVideo: "В файле нет изображения",
     quotaExceeded: "Недостаточно места на устройстве",
+    invalidBoardFile: "Файл не является доской Zeref или повреждён",
+    newerBoardFile:
+      "Файл создан в более новой версии приложения. Перезагрузите страницу, чтобы обновить его.",
     unknown: "Что-то пошло не так",
   },
   notFound: {

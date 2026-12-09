@@ -225,6 +225,20 @@ export const vi: typeof en = {
     placeholder: "Tìm lệnh…",
     empty: "Không có lệnh nào khớp",
   },
+  boardFile: {
+    export: "Xuất .zeref",
+    exporting: "Đang xuất “{{name}}”…",
+    exportFailed: "Không xuất được “{{name}}”",
+    import: "Nhập…",
+    importing: "Đang nhập “{{name}}”…",
+    progress_one: "{{done}}/{{count}} tệp",
+    progress_other: "{{done}}/{{count}} tệp",
+    imported: "Đã nhập “{{name}}”",
+    importFailed: "Không nhập được “{{name}}”",
+    missing_one: "{{count}} ảnh không đọc được, hiện bằng ô thay thế",
+    missing_other: "{{count}} ảnh không đọc được, hiện bằng ô thay thế",
+    dropToImport: "Thả để nhập file .zeref",
+  },
   error: {
     offline: "Bạn đang offline",
     network:
@@ -235,6 +249,9 @@ export const vi: typeof en = {
     videoUnsupported: "Định dạng video không được hỗ trợ, hoặc tệp bị hỏng",
     noVideo: "Tệp không có hình",
     quotaExceeded: "Không đủ dung lượng lưu trữ trên máy",
+    invalidBoardFile: "Tệp không phải file board của Zeref, hoặc đã bị hỏng",
+    newerBoardFile:
+      "Tệp được tạo bằng phiên bản mới hơn của ứng dụng. Hãy tải lại trang để cập nhật.",
     unknown: "Đã có lỗi xảy ra",
   },
   notFound: {

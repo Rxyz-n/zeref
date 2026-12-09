@@ -7,7 +7,8 @@ import { defineConfig, type Plugin } from "vite";
 // injects inline scripts for hot reload.
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  // WebAssembly for hash-wasm: hashing large files, checksums in board files.
+  "script-src 'self' 'wasm-unsafe-eval'",
   // Radix and sonner inject <style> tags.
   "style-src 'self' 'unsafe-inline'",
   // data: for the canvas cursors and small inlined assets.

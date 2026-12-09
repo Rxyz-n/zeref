@@ -19,6 +19,10 @@ export type ErrorReason =
   | "noVideo"
   // The browser's storage for the site is full.
   | "quotaExceeded"
+  // The file isn't a board file (.zeref), or is damaged.
+  | "invalidBoardFile"
+  // The board file was made by a newer version of the app.
+  | "newerBoardFile"
   | "unknown";
 
 export interface ErrorResponse {

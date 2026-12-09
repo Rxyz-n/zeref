@@ -227,6 +227,22 @@ export const ja: typeof en = {
     placeholder: "コマンドを検索…",
     empty: "一致するコマンドはありません",
   },
+  boardFile: {
+    export: ".zeref をエクスポート",
+    exporting: "「{{name}}」をエクスポートしています…",
+    exportFailed: "「{{name}}」をエクスポートできませんでした",
+    import: "インポート…",
+    importing: "「{{name}}」をインポートしています…",
+    progress_one: "{{done}}/{{count}} ファイル",
+    progress_other: "{{done}}/{{count}} ファイル",
+    imported: "「{{name}}」をインポートしました",
+    importFailed: "「{{name}}」をインポートできませんでした",
+    missing_one:
+      "{{count}} 枚の画像を読み込めなかったため、プレースホルダーで表示しています",
+    missing_other:
+      "{{count}} 枚の画像を読み込めなかったため、プレースホルダーで表示しています",
+    dropToImport: "ドロップして .zeref ファイルをインポート",
+  },
   error: {
     offline: "オフラインです",
     network:
@@ -238,6 +254,10 @@ export const ja: typeof en = {
       "この動画形式には対応していないか、ファイルが破損しています",
     noVideo: "ファイルに映像がありません",
     quotaExceeded: "デバイスの空き容量が不足しています",
+    invalidBoardFile:
+      "Zeref のボードファイルではないか、ファイルが破損しています",
+    newerBoardFile:
+      "新しいバージョンのアプリで作成されたファイルです。ページを再読み込みして更新してください。",
     unknown: "エラーが発生しました",
   },
   notFound: {

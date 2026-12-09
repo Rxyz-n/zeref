@@ -16,6 +16,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/overlay/dropdown-menu";
+import { exportBoard } from "@/components/widget/board-file";
 import { UploadUrlDialog } from "@/components/widget/upload/upload-url-dialog";
 import { isMiniSupported } from "@/lib/mini-window";
 import { formatShortcut, matchesShortcut, SHORTCUTS } from "@/lib/shortcuts";
@@ -46,6 +47,8 @@ export function BoardMenu({ onUploadFiles }: BoardMenuProps) {
   const hasSelection = selectedCount > 0;
   const toggleHierarchy = useBoardStore((s) => s.toggleHierarchy);
   const toggleMini = useBoardStore((s) => s.toggleMini);
+  const boardId = useBoardStore((s) => s.boardId);
+  const name = useBoardStore((s) => s.name);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [urlDialogOpen, setUrlDialogOpen] = useState(false);
 
@@ -84,6 +87,13 @@ export function BoardMenu({ onUploadFiles }: BoardMenuProps) {
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setUrlDialogOpen(true)}>
                 {t("toolbar.uploadFromUrl")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!boardId}
+                onSelect={() => boardId && void exportBoard(boardId, name)}
+              >
+                {t("boardFile.export")}
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>

@@ -1,8 +1,9 @@
 import { liveQuery } from "dexie";
+import { Import as IconImport } from "pulsoicon-react/icons/import";
 import { Languages as IconLanguage } from "pulsoicon-react/icons/languages";
 import { Plus as IconAdd } from "pulsoicon-react/icons/plus";
 import { Search as IconSearch } from "pulsoicon-react/icons/search";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import noBoardsImage from "@/assets/no-boards.svg";
@@ -19,6 +20,10 @@ import {
   SelectValue,
 } from "@/components/form/select";
 import { Button } from "@/components/ui/button";
+import {
+  BOARD_FILE_EXTENSION,
+  importBoards,
+} from "@/components/widget/board-file";
 import { BoardCard } from "@/components/widget/home/board-card";
 import { NewBoardDialog } from "@/components/widget/home/new-board-dialog";
 import { StorageOverview } from "@/components/widget/home/storage-overview";
@@ -27,13 +32,23 @@ import { db, type BoardMeta } from "@/storage/db";
 
 type Sort = "updated" | "created" | "name";
 
+// Types browsers give board files while dragged.
+const BOARD_FILE_TYPES = new Set([
+  "",
+  "application/zip",
+  "application/x-zip-compressed",
+]);
+
 // Lists the boards, newest edit first, kept up to date across tabs. Search
 // filters by name in memory; sorting by date uses the table's indexes.
+// .zeref files picked with Import or dropped on the page become new boards.
 export default function HomePage() {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("updated");
   const [creating, setCreating] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   // Undefined until loaded.
   const [boards, setBoards] = useState<BoardMeta[]>();
   // Kept up to date as any tab changes the boards.
@@ -51,6 +66,55 @@ export default function HomePage() {
     });
     return () => subscription.unsubscribe();
   }, [sort]);
+  // Drop .zeref files anywhere on the page to import them.
+  useEffect(() => {
+    // dragenter/dragleave fire for every child element, so count the depth.
+    let depth = 0;
+    const hasFiles = (e: DragEvent) =>
+      e.dataTransfer?.types.includes("Files") ?? false;
+    // File names aren't readable until drop, but MIME types are: browsers
+    // know .zeref as no type, or as a zip at most. Filtered on drop.
+    const hasBoardFiles = (e: DragEvent) =>
+      [...(e.dataTransfer?.items ?? [])].some(
+        (item) => item.kind === "file" && BOARD_FILE_TYPES.has(item.type),
+      );
+    const onDragEnter = (e: DragEvent) => {
+      if (!hasBoardFiles(e)) return;
+      e.preventDefault();
+      depth++;
+      setDragging(true);
+    };
+    const onDragOver = (e: DragEvent) => {
+      // Always cancel for files, or the browser opens the file in the tab.
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (!hasBoardFiles(e)) e.dataTransfer!.dropEffect = "none";
+    };
+    const onDragLeave = (e: DragEvent) => {
+      if (!hasBoardFiles(e)) return;
+      if (--depth <= 0) {
+        depth = 0;
+        setDragging(false);
+      }
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDragging(false);
+      const files = [...e.dataTransfer!.files].filter((file) =>
+        file.name.toLowerCase().endsWith(BOARD_FILE_EXTENSION),
+      );
+      if (files.length) void importBoards(files);
+    };
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    document.addEventListener("dragenter", onDragEnter, { signal });
+    document.addEventListener("dragover", onDragOver, { signal });
+    document.addEventListener("dragleave", onDragLeave, { signal });
+    document.addEventListener("drop", onDrop, { signal });
+    return () => listeners.abort();
+  }, []);
   const collator = new Intl.Collator(i18n.language, { numeric: true });
   const needle = query.trim().toLocaleLowerCase();
   const shown = (boards ?? []).filter((board) =>
@@ -116,6 +180,15 @@ export default function HomePage() {
             </SelectContent>
           </Select>
           <Button
+            variant="outline"
+            size="lg"
+            tone="secondary"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <IconImport animated={false} className="size-4" />
+            {t("boardFile.import")}
+          </Button>
+          <Button
             variant="solid"
             size="lg"
             tone="primary"
@@ -158,6 +231,24 @@ export default function HomePage() {
         </div>
       </div>
       <NewBoardDialog open={creating} onOpenChange={setCreating} />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={BOARD_FILE_EXTENSION}
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = [...(e.currentTarget.files ?? [])];
+          // Reset so picking the same file again still fires `change`.
+          e.currentTarget.value = "";
+          if (files.length) void importBoards(files);
+        }}
+      />
+      {dragging && (
+        <div className="pointer-events-none fixed inset-3 z-50 grid place-items-center rounded-xl border-2 border-dashed border-iris-400 bg-iris-500/10 text-[1.0625rem] font-medium text-zinc-100">
+          {t("boardFile.dropToImport")}
+        </div>
+      )}
     </main>
   );
 }

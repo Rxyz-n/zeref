@@ -223,6 +223,20 @@ export const en = {
     placeholder: "Search commands…",
     empty: "No commands match",
   },
+  boardFile: {
+    export: "Export .zeref",
+    exporting: "Exporting “{{name}}”…",
+    exportFailed: "Couldn't export “{{name}}”",
+    import: "Import…",
+    importing: "Importing “{{name}}”…",
+    progress_one: "{{done}}/{{count}} file",
+    progress_other: "{{done}}/{{count}} files",
+    imported: "Imported “{{name}}”",
+    importFailed: "Couldn't import “{{name}}”",
+    missing_one: "{{count}} image couldn't be read and shows as a placeholder",
+    missing_other: "{{count}} images couldn't be read and show as placeholders",
+    dropToImport: "Drop to import .zeref files",
+  },
   error: {
     offline: "You're offline",
     network:
@@ -234,6 +248,9 @@ export const en = {
       "The video format isn't supported, or the file is damaged",
     noVideo: "The file has no picture",
     quotaExceeded: "Not enough storage space on this device",
+    invalidBoardFile: "The file isn't a Zeref board file, or it's damaged",
+    newerBoardFile:
+      "It was made by a newer version of the app. Reload the page to update.",
     unknown: "Something went wrong",
   },
   notFound: {

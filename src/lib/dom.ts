@@ -48,3 +48,22 @@ export function withMediaType(file: File) {
     ? new File([file], file.name, { type, lastModified: file.lastModified })
     : file;
 }
+
+// The file extension of an image or video MIME type, if any: the first one
+// MEDIA_TYPES lists for it.
+export function extensionOfType(type: string) {
+  for (const [extension, media] of MEDIA_TYPES) {
+    if (media === type) return extension;
+  }
+}
+
+// Saves `blob` as a download named `name`.
+export function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  // Not at once: the browser may start reading the URL after `click`.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
